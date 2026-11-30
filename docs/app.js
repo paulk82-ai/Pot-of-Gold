@@ -28,7 +28,7 @@ const YARDS = {
 };
 // Course ratings and slopes from Golf Ireland (Christy O'Connor course, Nov 2026).
 const TEES = { white:{name:'White', cr:71.0, slope:126, par:72}, blue:{name:'Blue', cr:72.3, slope:130, par:72}, black:{name:'Black', cr:74.2, slope:132, par:72}, red:{name:'Red', cr:67.9, slope:119, par:72} };
-const RED = {name:'Red', cr:72.0, slope:124, par:73};
+const RED = {name:'Red', cr:72.2, slope:122, par:73};
 const FORMATS = {
   stableford:{name:'Stableford', short:'Stableford', better:'high'},
   medal:{name:'Stroke play (nett)', short:'Medal', better:'low'},
