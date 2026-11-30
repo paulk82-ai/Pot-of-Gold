@@ -1313,9 +1313,23 @@ function yearTableHtml(){
   h += `<p class="hint" style="margin-top:10px">Gold = monthly winner, outlined = runner-up, * = still open. P = rounds played, W = monthly wins. Tap a golfer above for their stats.</p>`;
   return h;
 }
+// "Download the app to your phone": install steps for Android and iPhone, on the Golfers and Me pages. Hidden once the
+// app is opened from the phone's home screen. Chrome on Android gets a one-tap Install when the phone offers it.
+function isInstalled(){ try { return !!((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone); } catch (_) { return false; } }
+function installPanelHtml(){
+  if (isInstalled()) return '';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const tab = S.installTab || (ios ? 'ios' : 'android'); const iab = inAppBrowser();
+  const android = S.installEvt && !ios ? `<button class="btn primary block big" data-act="install">Install on this phone</button><p class="hint" style="margin:8px 0 0">Tap it, then <b>Install</b>. The Pot of Gold icon goes on your home screen.</p>`
+    : `<ol class="isteps"><li>Open the app's link in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Install</b>.</li></ol>`;
+  const iphone = `<ol class="isteps"><li>Open the app's link in <b>Safari</b>.</li><li>Tap the <b>Share</b> button at the bottom (the square with an arrow).</li><li>Scroll down, tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`;
+  return `<section class="installbox"><div class="ib-head"><span class="ib-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg></span><div><b>Download the app to your phone</b><small>Makes life easier: one tap to open it, and reminders for each round.</small></div></div>
+    <div class="seg" role="group" aria-label="Your phone"><button data-act="installTab" data-v="android" aria-pressed="${tab === 'android'}">Android</button><button data-act="installTab" data-v="ios" aria-pressed="${tab === 'ios'}">iPhone</button></div>
+    ${iab ? `<p class="notebox" style="margin:0 0 10px">You've opened this inside ${esc(iab)}. Open the link in ${tab === 'ios' ? 'Safari' : 'Chrome'} first (tap ⋮ or ⋯, then Open in browser).</p>` : ''}${tab === 'ios' ? iphone : android}</section>`;
+}
 function viewGolfers(){
   const ps = sortedGolfers(); const A = S.isAdmin;
   let h = `<div class="pagehead"><div><span class="eyebrow">${ps.length} golfer${ps.length === 1 ? '' : 's'}</span><h1>Golfers</h1></div><span style="display:flex;gap:8px"><button class="btn small" data-act="invite">${ICONS.share}Invite</button>${A ? '<button class="btn small primary" data-act="newGolfer">+ Add</button>' : ''}</span></div>`;
+  h += installPanelHtml();
   const reqs = A ? Object.entries(D.requests || {}).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0)) : [];
   if (reqs.length) h += `<section class="approvals joinreqs"><span class="eyebrow">Asking to join (${reqs.length})</span><ul class="grp">${reqs.map(([email, r]) => `<li><span class="avatar sm">${esc(initials(r.name))}</span><span class="grp-main"><b>${esc(r.name)}</b><small>${esc(email)}${r.hi != null ? ' · Hcp ' + esc(fmtHi(r.hi)) : ''}</small></span><button class="btn small primary" data-act="reviewJoin" data-email="${esc(email)}">Review</button></li>`).join('')}</ul></section>`;
   if (!ps.length) return h + `<section class="empty"><p class="hint">${A ? 'Add each golfer with their handicap and the email they sign in with, or tap Invite to share the app link. People who sign in with an email that isn\'t on the list can ask to join, and you let them in here.' : 'No golfers yet.'}</p></section>`;
@@ -1476,14 +1490,14 @@ function pushAdminHtml(){
 function viewMe(){
   const p = D.golfers[S.myGid]; if (!p) return viewHome();
   let h = `<div class="phead"><span class="avatar">${esc(initials(p.name))}</span><div><h1>${esc(p.name)}</h1><p>Handicap ${fmtHi(curHcp(p.id))} · ${p.gender === 'L' ? "Ladies'" : "Men's"} card</p></div></div>`;
-  const c = currentComp(); if (c) h += payWarnHtml(c, p.id) + meMonthHtml(c);
+  const c = currentComp(); if (c) h += payWarnHtml(c, p.id);
+  h += installPanelHtml(); if (c) h += meMonthHtml(c);
   h += hcpPanel(p.id);
   h += myStatsHtml(p.id);
   h += playerStatsHtml(p, S.isAdmin);
   h += pushPanelHtml();
   const iosTip = /iphone|ipad|ipod/i.test(navigator.userAgent) && !window.matchMedia('(display-mode: standalone)').matches;
   h += `<div class="sec-head"><h2>Account</h2></div><div class="panel stack"><p class="hint" style="margin:0">Signed in as <b>${esc(S.user.email)}</b></p>
-    ${S.installEvt ? '<button class="btn primary block" data-act="install">Install the app</button>' : iosTip ? '<p class="notebox" style="margin:0">To install on iPhone: tap the Share button in Safari, then <b>Add to Home Screen</b>.</p>' : ''}
     ${S.adminRole && !S.isAdmin ? '<button class="btn primary block" data-act="organiserView">Back to organiser view</button>' : ''}
     <button class="btn block danger" data-act="signout">Sign out</button></div>`;
   return h;
@@ -2659,6 +2673,7 @@ const ACT = {
   tab(el){ const v = el.dataset.v; if (S.sheet) closeSheetQuiet(); S.card = null; if (S.view === v) { if (v === 'comps') S.compId = null; if (v === 'golfers') S.playerId = null; } S.view = v; top(); render(); },
   openTable(el){ S.card = null; S.view = 'table'; S.leagueTab = 'month'; if (el.dataset.id) S.leagueMonth = el.dataset.id; S.boardSel = 'month'; top(); render(); },
   account(){ openSheet({type:'account'}); },
+  installTab(el){ S.installTab = el.dataset.v; render(); },
   install(){ const e = S.installEvt; if (!e) return; e.prompt(); e.userChoice.finally(() => { S.installEvt = null; closeSheet(); }); },
   async google(){ try { S.busy = true; render(); await be.signInGoogle(); } catch (e) { toast(authErr(e)); } finally { S.busy = false; render(); } },
   signinMode(el){ S.signinMode = el.dataset.v; render(); },
@@ -3424,7 +3439,8 @@ document.addEventListener('input', ev => { const m = /^sv-(\d+)-\d+$/.exec(ev.ta
 document.addEventListener('toggle', ev => { if (ev.target.id === 'courseDetails') S.courseOpen = ev.target.open; }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet(); });
 document.addEventListener('focusout', () => { if (deferred) { deferred = false; setTimeout(render, 350); } });
-window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; });
+window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; try { render(); } catch (_) {} });
+window.addEventListener('appinstalled', () => { S.installEvt = null; try { render(); toast('Installed. Open Pot of Gold from your home screen.'); } catch (_) {} });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
 // Spot a newer version on GitHub (the version name lives in sw.js) and offer to load it,
 // so phones that keep the app open in the background still pick up changes.
