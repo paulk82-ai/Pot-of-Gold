@@ -802,6 +802,20 @@ form.inline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin
 .finlist li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--tint);font-weight:600}
 .finlist li span{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px}
 .finlist li.fin-ok span{background:var(--fairway);color:var(--on-fairway)} .finlist li.fin-todo{background:var(--warn-bg);color:var(--warn)} .finlist li.fin-todo span{border:2px solid var(--warn)}
+.upedit{width:44px;height:34px;padding:0 4px;text-align:center;font:inherit;font-weight:700;font-size:16px;border:1px solid var(--line);border-radius:6px;background:var(--card);color:var(--ink)}
+.upedit:focus{outline:2px solid var(--fairway);outline-offset:1px} .upedit.edited{border-color:var(--fairway);background:var(--tint)}
+.uptake{font:inherit;font-weight:700;border:1px dashed var(--warn);background:var(--warn-bg);color:var(--warn);border-radius:6px;min-width:36px;height:32px;padding:0 6px;cursor:pointer}
+.photo-mid{display:block;position:relative;width:100%;padding:0;border:1px solid var(--line);border-radius:8px;background:#000;overflow:hidden;margin-bottom:12px;cursor:zoom-in}
+.photo-mid img{display:block;width:100%;height:240px;object-fit:contain}
+.photo-mid span{position:absolute;right:8px;bottom:8px;padding:4px 10px;border-radius:999px;background:rgba(0,0,0,.65);color:#fff;font-size:13px;font-weight:600}
+img.zoomable{cursor:zoom-in}
+#zoomer{position:fixed;inset:0;z-index:1000;background:#000;display:flex;flex-direction:column}
+#zoomer .zarea{flex:1;overflow:auto;-webkit-overflow-scrolling:touch;display:block}
+#zoomer .zarea img{display:block;width:100%;height:auto;max-width:none;user-select:none}
+#zoomer .zbar{flex:none;display:flex;align-items:center;justify-content:center;gap:10px;padding:10px 12px calc(10px + env(safe-area-inset-bottom));background:#111}
+#zoomer .zbar button{min-width:48px;height:44px;border-radius:10px;border:1px solid #444;background:#222;color:#fff;font-size:22px;font-weight:700}
+#zoomer .zbar .zx{font-size:15px;padding:0 16px;background:#fff;color:#111;border-color:#fff}
+#zoomer .zlev{color:#ccc;font-size:13px;min-width:44px;text-align:center}
 </style>
 </head>
 <body>

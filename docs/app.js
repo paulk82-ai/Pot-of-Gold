@@ -1663,7 +1663,7 @@ function renderSheet(){
     case 'finish': h = sheetFinish(); break;
     case 'started': h = sheetStarted(); break;
     case 'upload': h = sheetUpload(); break;
-    case 'photoView': { const ph = D.photos[photoPath(S.sheet.cid, S.sheet.round, S.sheet.gid)]; h = ph && ph.img ? `<h3>${esc(gName(S.sheet.gid))} · round ${S.sheet.round}</h3><p class="sub">Photo added ${esc(whenText(ph.at))}</p><img class="photo-full" src="${esc(ph.img)}" alt="Photo of the signed card">` : null; break; }
+    case 'photoView': { const ph = D.photos[photoPath(S.sheet.cid, S.sheet.round, S.sheet.gid)]; h = ph && ph.img ? `<h3>${esc(gName(S.sheet.gid))} · round ${S.sheet.round}</h3><p class="sub">Photo added ${esc(whenText(ph.at))}</p><img class="photo-full zoomable" src="${esc(ph.img)}" alt="Photo of the signed card"><p class="hint" style="margin-top:8px">Tap the photo to zoom in.</p>` : null; break; }
     case 'account': h = sheetAccount(); break;
     case 'confirm': h = `<h3>${esc(S.sheet.title)}</h3><p class="sub">${esc(S.sheet.text)}</p><div class="confirm-actions"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn ${S.sheet.danger ? 'danger-fill' : 'primary'}" data-act="confirmOk">${esc(S.sheet.ok)}</button></div>`; break;
   }
@@ -2219,7 +2219,7 @@ function sheetSend(){
     if (ok) return finishedHtml() + `<button class="btn primary block big" data-act="finishHome">Back to Home</button>`;
     return h + `<p class="notebox"><b>${sh.upErr ? 'Sent to the organiser.' : "Uploaded. The organiser will check it against your scores."}</b> ${ok ? 'Your card counts now.' : !sc.complete ? 'Finish entering your scores so it counts.' : !sc.marked ? "Add your marker's name and tick that it's signed so it counts." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
   if (sh.phase === 'uploading') return h + `<div class="reading"><span class="pulse"></span><p><b>Uploading the photo…</b></p></div>`;
-  if (sh.upErr) h += `<p class="errbox">The photo couldn't be uploaded. Send it to the organiser on WhatsApp instead.</p>`;
+  if (sh.upErr && sh.phase !== 'sent') h += `<p class="errbox">The photo couldn't be uploaded (check your signal). Send it to the organiser on WhatsApp instead, and they'll add it for you.</p><button class="textbtn" style="display:block;margin:-4px 0 12px" data-act="retryUpload">Or try uploading again</button>`;
   if (sh.phase === 'preparing') return h + `<div class="reading"><span class="pulse"></span><p><b>Getting the photo ready…</b></p></div>`;
   if (sh.phase === 'manual') { if (!sh.saveUrl) { try { sh.saveUrl = URL.createObjectURL(sh.shareFile || sh.file); (sh.thumbs = sh.thumbs || []); } catch (_) {} }
     return h + `<p class="errbox">Your phone's share menu didn't open.</p><p class="hint" style="margin:-4px 0 12px">Save the photo to your phone, open WhatsApp and send it to the organiser. Then come back and tap I've sent it.${sh.shareErr ? ` (${esc(sh.shareErr)})` : ''}</p>
@@ -2302,13 +2302,21 @@ async function runBulk(){
 function bulkGo(sh, i){
   const B = sh.bulk; B.i = i; if (S.sheet !== sh) return;
   if (i >= B.items.length) { sh.phase = 'bulkdone'; renderSheet(); return; }
-  const it = B.items[i]; sh.ctx = Object.assign({}, sh.ctx, {gid: it.gid}); sh.file = it.file; sh.thumbs = it.thumb ? [it.thumb] : []; sh.found = it.f ? [it.f] : []; sh.pick = it.f ? 0 : null; sh.diff = [];
+  const it = B.items[i]; sh.ctx = Object.assign({}, sh.ctx, {gid: it.gid}); sh.file = it.file; sh.thumbs = it.thumb ? [it.thumb] : []; sh.found = it.f ? [it.f] : []; sh.pick = it.f ? 0 : null; sh.diff = []; sh.edits = {};
   sh.err = it.err || ''; sh.errDetail = '';
   sh.phase = !it.gid ? 'who' : it.f ? 'compare' : 'manual'; renderSheet(); const el = $('#sheetIn'); if (el && el.parentElement) el.parentElement.scrollTop = 0;
 }
+// The organiser can correct scores right on the check screen: edits sit in sh.edits until saved.
+function editedScores(sh){ const {cid, round, gid} = sh.ctx; const card = cardOf(cid, round, gid); const out = Object.assign({}, (card && card.scores) || {});
+  Object.entries(sh.edits || {}).forEach(([h, v]) => { if (v === null) delete out[h]; else out[h] = v; }); return out; }
+function editedCard(sh){ const {cid, round, gid} = sh.ctx; const c = D.comps[cid]; const card = cardOf(cid, round, gid);
+  return Object.keys(sh.edits || {}).length && card ? scoreCard(c, round, gid, Object.assign({}, card, {scores: editedScores(sh)})) : scoreCard(c, round, gid); }
+function hasEdits(sh){ return !!(sh && sh.edits && Object.keys(sh.edits).length); }
+function editCell(sh, r){ const v = r.g === undefined ? '' : String(r.g); const ed = sh.edits && Object.prototype.hasOwnProperty.call(sh.edits, r.h);
+  return `<input class="upedit ${ed ? 'edited' : ''}" data-h="${r.h}" value="${esc(v)}" inputmode="numeric" autocomplete="off" maxlength="2" aria-label="Hole ${r.h} score">`; }
 function uploadCompare(sh){
   const {cid, round, gid} = sh.ctx; const c = D.comps[cid]; const g = D.golfers[gid]; const f = sh.found[sh.pick]; const card = cardOf(cid, round, gid);
-  const entered = scoreCard(c, round, gid);
+  const entered = editedCard(sh);
   const rh = rcfg(c, round).holes; const inRound = {}; rh.forEach(h => { if (f.scores[h] !== undefined) inRound[h] = f.scores[h]; });
   const extra = Object.keys(f.scores).map(Number).filter(h => !rh.includes(h)).sort((a, b) => a - b);
   const read = scoreCard(c, round, gid, Object.assign({}, card || {hi: snapHcp(g), shots: null}, {scores: inRound}));
@@ -2330,22 +2338,23 @@ function sheetUpload(){
   if (test) h += `<p class="notebox"><b>Test only.</b> Nothing is saved and no leaderboards change.${sh.phase === 'compare' || sh.phase === 'manual' ? ' Tap a round to check the same card against it.' : ''}</p>`;
   if (test && (sh.phase === 'compare' || sh.phase === 'manual')) h += `<div class="bsel rtabs" style="margin-bottom:12px">${compRounds(c).map(r => `<button data-act="uploadRound" data-v="${r.n}" aria-pressed="${r.n === round}">R${r.n}<small>${esc(shortRange(r))}</small></button>`).join('')}</div>`;
   const big = sh.phase === 'manual' || sh.phase === 'pick';
-  if (sh.thumbs && sh.thumbs.length) h += big ? `<img class="photo-full" style="margin-bottom:12px" src="${esc(sh.thumbs[0])}" alt="Photo of the card">` : `<div class="thumbs">${sh.thumbs.map(u => `<img src="${esc(u)}" alt="Photo of the card">`).join('')}</div>`;
+  if (sh.thumbs && sh.thumbs.length) h += big ? `<img class="photo-full zoomable" style="margin-bottom:12px" src="${esc(sh.thumbs[0])}" alt="Photo of the card">` : `<button class="photo-mid" data-act="zoomPhoto" aria-label="Zoom in on the photo"><img src="${esc(sh.thumbs[0])}" alt="Photo of the card"><span>Tap to zoom</span></button>`;
   if (sh.phase === 'reading') return h + readingHtml(sh);
   if (sh.phase === 'saving') return h + `<div class="reading"><span class="pulse"></span><p><b>Saving…</b></p></div>`;
   if (sh.phase === 'done') { const sc = scoreCard(c, round, gid); const ok = cardCounts(c.id, round, gid);
     return h + `<p class="notebox"><b>${sh.mode === 'fix' ? 'Photo saved.' : sh.stored ? 'Checked.' : 'Checked, and the photo is saved with the card.'}</b> ${ok ? `${esc(fn)}'s card counts.` : !sc.complete ? "The card isn't complete yet, so it doesn't count." : !sc.marked ? "It isn't ticked as signed, so it doesn't count yet. Open the card to add the marker and tick it." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
-  const enteredTable = sc => `<table class="uptable"><thead><tr><th>Hole</th><th>Par</th><th>Entered</th><th>Pts</th></tr></thead><tbody>${sc.rows.map(r => `<tr><td>${r.h}</td><td>${r.par}</td><td>${r.g === undefined ? '–' : esc(String(r.g))}</td><td>${r.pts == null ? '–' : r.pts}</td></tr>`).join('')}</tbody></table>`;
-  if (sh.phase === 'manual') { const sc = scoreCard(c, round, gid);
+  const enteredTable = sc => `<table class="uptable"><thead><tr><th>Hole</th><th>Par</th><th>Entered</th><th>Pts</th></tr></thead><tbody>${sc.rows.map(r => `<tr><td>${r.h}</td><td>${r.par}</td><td>${test ? (r.g === undefined ? '–' : esc(String(r.g))) : editCell(sh, r)}</td><td>${r.pts == null ? '–' : r.pts}</td></tr>`).join('')}</tbody></table>`;
+  if (sh.phase === 'manual') { const sc = editedCard(sh);
     h += `<p class="errbox">${esc(sh.err || '')} Check the photo against what ${esc(fn)} entered.</p>${sh.errDetail ? `<p class="hint" style="margin:-4px 0 12px;word-break:break-word">Details: ${esc(sh.errDetail)}</p>` : ''}`;
     if (sc.filled) h += `<p class="hint">Entered: ${esc(cardValueText(sc))} ${esc(unitFor(sc.rc.format) || '')} · ${sc.gross} strokes. Points use the app's handicap (${fmtHi(cardHi(sc.card, g))}, ${sc.total} shots).</p>` + enteredTable(sc);
     else h += `<p class="hint">${esc(fn)} hasn't entered any scores. Save the photo, then open the card and type them in.</p>`;
-    return h + (test ? `<button class="btn block" style="margin-top:12px" data-act="closeSheet">Done</button>` : `<div class="confirm-actions" style="margin-top:12px">${sc.filled ? `<button class="btn primary" data-act="uploadDo" data-m="check">Looks right, mark checked</button>` : ''}<button class="btn" data-act="uploadDo" data-m="fix">Save photo, fix scores</button></div>`) + (B ? '' : `<button class="textbtn" style="margin-top:8px" data-act="uploadRetry">Try reading it again</button>`); }
+    return h + (test ? `<button class="btn block" style="margin-top:12px" data-act="closeSheet">Done</button>` : `<div class="confirm-actions" style="margin-top:12px">${sc.filled ? `<button class="btn primary" data-act="uploadDo" data-m="check">${hasEdits(sh) ? 'Save changes, mark checked' : 'Looks right, mark checked'}</button>` : ''}<button class="btn" data-act="uploadDo" data-m="fix">Save photo, fix scores</button></div>`) + (B ? '' : `<button class="textbtn" style="margin-top:8px" data-act="uploadRetry">Try reading it again</button>`); }
   if (sh.phase === 'pick') return h + `<p class="hint" style="margin-bottom:10px">Which golfer on this card is ${esc(gName(gid))}?</p><div class="srcpick" style="flex-direction:column">${sh.found.map((f, i) => `<button class="btn" data-act="uploadPickRow" data-i="${i}">${esc(f.name || 'Unnamed')}${f.gid && f.gid !== gid ? ` (${esc(gName(f.gid))})` : ''}</button>`).join('')}</div><button class="textbtn" style="margin-top:8px" data-act="uploadManual">None of these</button>`;
   // compare
   const X = uploadCompare(sh); sh.diff = X.diff; const u = unitFor(X.entered.rc.format) || ''; const stab = X.entered.rc.format === 'stableford';
   const mark = (r, i) => { const rr = X.read.rows[i]; const d = X.diff.includes(r.h); const q = X.f.unclear.includes(r.h);
-    return `<tr class="${d ? 'differ' : ''}"><td>${r.h}</td><td>${r.par}</td><td>${rr.g === undefined ? '–' : esc(String(rr.g))}${q ? '<span class="q" title="Hard to read">?</span>' : ''}</td><td>${r.g === undefined ? '–' : esc(String(r.g))}</td><td>${(d || X.nothing ? rr : r).pts == null ? '–' : (d || X.nothing ? rr : r).pts}</td></tr>`; };
+    const cardVal = `${rr.g === undefined ? '–' : esc(String(rr.g))}${q ? '<span class="q" title="Hard to read">?</span>' : ''}`;
+    return `<tr class="${d ? 'differ' : ''}"><td>${r.h}</td><td>${r.par}</td><td>${!test && d && rr.g !== undefined ? `<button class="uptake" data-act="upTake" data-h="${r.h}" data-v="${esc(String(rr.g))}" title="Use the card's score">${cardVal}</button>` : cardVal}</td><td>${test ? (r.g === undefined ? '–' : esc(String(r.g))) : editCell(sh, r)}</td><td>${(d || X.nothing ? rr : r).pts == null ? '–' : (d || X.nothing ? rr : r).pts}</td></tr>`; };
   h += `<div class="upsum"><div><span class="label">On the card</span><b>${X.read.gross} strokes${stab ? ` · ${X.read.pts} pts` : ''}</b></div><div><span class="label">${esc(fn)} entered</span><b>${X.nothing ? 'Nothing yet' : `${X.entered.gross} strokes${stab ? ` · ${X.entered.pts} pts` : ''}`}</b></div></div>`;
   h += `<p class="hint">Points use ${esc(fn)}'s handicap in the app (${fmtHi(cardHi(X.card, X.g))}, ${X.entered.total} shots). Any handicap or points written on the card are ignored.${X.f.signed ? ' A marker signature was found.' : ' <b>No marker signature was found on the card.</b>'}</p>`;
   if (X.extra.length) h += `<p class="errbox"><b>The card has ${holesText(X.extra)}, which ${X.extra.length === 1 ? "isn't" : "aren't"} part of round ${round}.</b> This round is set to holes ${esc(rangeText(X.entered.rc.holes))}. If that's wrong, change the round's holes in the month's settings.</p>`;
@@ -2355,12 +2364,36 @@ function sheetUpload(){
   else if (!X.diff.length) h += `<p class="notebox ok"><b>Every hole matches</b> what ${esc(fn)} entered.</p>`;
   else h += `<p class="errbox"><b>${X.diff.length} hole${X.diff.length === 1 ? '' : 's'} differ${X.diff.length === 1 ? 's' : ''}:</b> ${holesText(X.diff)}. Check those against the photo.</p>`;
   if (X.f.unclear.length) h += `<p class="hint">? = hard to read on the photo.</p>`;
+  if (!test) h += `<p class="hint">Tap any score under <b>Entered</b> to change it${X.diff.length ? ", or tap the card's figure on a hole that differs to use it" : ''}. Tap the photo to zoom in.</p>`;
   h += `<table class="uptable"><thead><tr><th>Hole</th><th>Par</th><th>Card</th><th>Entered</th><th>Pts</th></tr></thead><tbody>${X.entered.rows.map(mark).join('')}</tbody></table>`;
   if (test) return h + `<button class="btn block" style="margin-top:12px" data-act="closeSheet">Done</button>`;
-  h += X.nothing ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Add the card's scores</button></div>`
+  h += hasEdits(sh) ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="upUndo">Undo my changes</button><button class="btn primary" data-act="uploadDo" data-m="check">Save changes, mark checked</button></div>`
+    : X.nothing ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Add the card's scores</button></div>`
     : !X.diff.length ? `<button class="btn primary block" style="margin-top:12px" data-act="uploadDo" data-m="check">Mark checked</button>`
     : `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="uploadDo" data-m="check">Keep what ${esc(fn)} entered</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Use the card's scores</button></div><p class="hint" style="margin-top:8px">Pts shows the card's points on holes that differ.</p>`;
   return h + `<button class="textbtn" style="margin-top:8px" data-act="uploadDo" data-m="fix">Save the photo and fix the card myself</button>`;
+}
+/* Photo zoom: full screen, pinch or + / − to zoom, drag to move, double-tap to jump in, ⟳ to turn a sideways photo. */
+function closeZoom(){ const z = document.getElementById('zoomer'); if (z) z.remove(); document.removeEventListener('keydown', zoomKey); }
+function zoomKey(e){ if (e.key === 'Escape') closeZoom(); }
+function openZoom(src){
+  closeZoom(); const z = document.createElement('div'); z.id = 'zoomer'; z.setAttribute('role', 'dialog'); z.setAttribute('aria-label', 'Photo of the card, zoomed');
+  z.innerHTML = `<div class="zarea"><img alt="Photo of the card" draggable="false"></div><div class="zbar"><button data-z="out" aria-label="Zoom out">−</button><span class="zlev">100%</span><button data-z="in" aria-label="Zoom in">+</button><button data-z="rot" aria-label="Turn the photo">⟳</button><button data-z="x" class="zx">Close</button></div>`;
+  document.body.appendChild(z); document.addEventListener('keydown', zoomKey);
+  const area = z.querySelector('.zarea'), img = z.querySelector('img'), lev = z.querySelector('.zlev'); let scale = 1;
+  const set = (ns, cx, cy) => { ns = Math.max(1, Math.min(6, ns)); const r = area.getBoundingClientRect(); cx = cx == null ? r.width / 2 : cx - r.left; cy = cy == null ? r.height / 2 : cy - r.top;
+    const fx = (area.scrollLeft + cx) / (img.offsetWidth || 1), fy = (area.scrollTop + cy) / (img.offsetHeight || 1); scale = ns; img.style.width = (scale * 100) + '%';
+    area.scrollLeft = fx * img.offsetWidth - cx; area.scrollTop = fy * img.offsetHeight - cy; lev.textContent = Math.round(scale * 100) + '%'; };
+  img.onload = () => set(scale); img.src = src;
+  z.addEventListener('click', e => { const b = e.target.closest('[data-z]'); if (!b) return; const k = b.dataset.z;
+    if (k === 'x') closeZoom(); else if (k === 'in') set(scale * 1.5); else if (k === 'out') set(scale / 1.5);
+    else if (k === 'rot') { const cv = document.createElement('canvas'); cv.width = img.naturalHeight; cv.height = img.naturalWidth; const x = cv.getContext('2d'); x.translate(cv.width, 0); x.rotate(Math.PI / 2); x.drawImage(img, 0, 0); img.src = cv.toDataURL('image/jpeg', 0.9); } });
+  img.addEventListener('dblclick', e => set(scale > 1.2 ? 1 : 2.5, e.clientX, e.clientY));
+  let pinch = null;
+  area.addEventListener('touchstart', e => { if (e.touches.length === 2) { const [a, b] = e.touches; pinch = {d: Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY), s: scale}; } }, {passive: true});
+  area.addEventListener('touchmove', e => { if (!pinch || e.touches.length !== 2) return; e.preventDefault(); const [a, b] = e.touches;
+    set(pinch.s * Math.hypot(a.clientX - b.clientX, a.clientY - b.clientY) / (pinch.d || 1), (a.clientX + b.clientX) / 2, (a.clientY + b.clientY) / 2); }, {passive: false});
+  area.addEventListener('touchend', e => { if (e.touches.length < 2) pinch = null; });
 }
 function dataUrlFile(url, name){ const [head, b64] = String(url).split(','); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const f = new File([u8], name, {type: (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg', lastModified: Date.now()}); f._mem = true; return f; }
@@ -2375,7 +2408,7 @@ async function confirmUpload(mode){
   if (!sh.stored && !(await saveCardPhoto(cid, round, gid, sh.file, true))) { sh.phase = back; renderSheet(); return; }
   if (mode !== 'fix') {
     const rh = rcfg(D.comps[cid], round).holes; const fromCard = {}; if (f) rh.forEach(h => { if (f.scores[h] !== undefined) fromCard[h] = f.scores[h]; });
-    const base = cardBase(cid, round, gid); const scores = mode === 'useCard' && f ? Object.assign({}, base.scores, fromCard) : base.scores;
+    const base = cardBase(cid, round, gid); const mine = editedScores(sh); const scores = mode === 'useCard' && f ? Object.assign({}, mine, fromCard) : mine;
     const data = Object.assign(base, {scores, updatedAt: Date.now(), updatedBy: S.user.uid, scanned: {at: Date.now(), by: 'organiser', ok: true, scores: JSON.parse(JSON.stringify(scores)), read: f ? f.scores : null, diff: sh.diff || []}});
     if (f && !base.marker && f.marker) data.marker = f.marker; if (f && !base.signed && f.signed && data.marker) data.signed = true;
     const cp = `comps/${cid}/cards/${round}_${gid}`; if (!(await put(cp, data))) { sh.phase = back; renderSheet(); return; } localSet(cp, data);
@@ -2690,6 +2723,10 @@ const ACT = {
     if (f.length && sh.pick == null) { const mine = f.filter(x => x.gid === sh.ctx.gid); sh.pick = mine.length === 1 ? f.indexOf(mine[0]) : f.length === 1 ? 0 : null; }
     if (sh.phase === 'compare' && sh.pick == null) sh.phase = 'pick'; renderSheet(); },
   uploadDo(el){ confirmUpload(el.dataset.m); },
+  upTake(el){ const sh = S.sheet; if (!sh || sh.type !== 'upload') return; const v = el.dataset.v; (sh.edits = sh.edits || {})[el.dataset.h] = /^p$/i.test(v) ? 'P' : Number(v); renderSheet(); },
+  upUndo(){ const sh = S.sheet; if (!sh) return; sh.edits = {}; renderSheet(); },
+  zoomPhoto(el){ const im = el.querySelector('img'); if (im) openZoom(im.src); },
+  retryUpload(){ const sh = S.sheet; if (!sh || sh.type !== 'send') return; sh.upErr = false; sh.phase = 'uploading'; renderSheet(); uploadOwn(sh); },
   async testStart(){ if (!S.isAdmin || testComp()) return; const today = iso(new Date()); const id = newId(); const k = cfg();
     const data = {test: true, name: 'Test competition', date: today, status: 'open', format: 'stableford', holes: range(1, 18), tee: k.tee || 'white', fee: 0, allowance: num(k.allowance, 95), best: 1,
       rounds: [{n: 1, from: today, to: addDays(today, 2), opens: be.stamp(new Date(Date.now() - 60000)), closes: be.stamp(parseDate(addDays(today, 3))), format: null, tee: null, holes: null}]};
@@ -3326,11 +3363,15 @@ function sampleData(){
 }
 
 /* ---------- Wiring ---------- */
-document.addEventListener('click', ev => { const el = ev.target.closest('[data-act]'); if (!el) return; const fn = ACT[el.dataset.act]; if (!fn) return; if (el.tagName === 'A') return; ev.preventDefault(); fn(el); });
+document.addEventListener('click', ev => { if (ev.target && ev.target.matches && ev.target.matches('img.zoomable')) { openZoom(ev.target.src); return; } const el = ev.target.closest('[data-act]'); if (!el) return; const fn = ACT[el.dataset.act]; if (!fn) return; if (el.tagName === 'A') return; ev.preventDefault(); fn(el); });
 document.addEventListener('submit', ev => { const f = ev.target; const k = f.dataset && f.dataset.form; if (!k) return; ev.preventDefault(); if (FORMS[k]) FORMS[k](f); });
 document.addEventListener('change', async ev => {
   if (ev.target && ev.target.dataset && ev.target.dataset.pushpref) { ACT.pushPref(ev.target); return; }
   const t = ev.target;
+  if (t.classList && t.classList.contains('upedit')) { const sh = S.sheet; if (!sh || sh.type !== 'upload') return; const h = t.dataset.h; const raw = String(t.value || '').trim();
+    const card = cardOf(sh.ctx.cid, sh.ctx.round, sh.ctx.gid); const was = card && card.scores ? card.scores[h] : undefined;
+    let v; if (!raw) v = null; else if (/^p$/i.test(raw)) v = 'P'; else { const n = Number(raw); if (!Number.isInteger(n) || n < 1 || n > 20) { toast('Enter a score from 1 to 20, or P for a pick-up.'); renderSheet(); return; } v = n; }
+    sh.edits = sh.edits || {}; if ((v === null && was === undefined) || v === was) delete sh.edits[h]; else sh.edits[h] = v; renderSheet(); return; }
   if (t.id === 'season') { S.season = t.value; render(); return; }
   if (t.id === 'leagueMonth') { S.leagueMonth = t.value; S.boardSel = 'month'; t.blur(); render(); return; }
   if (t.id === 'scanFile' || t.id === 'scanCam') { startScan(t.files); return; }
