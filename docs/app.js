@@ -645,6 +645,9 @@ function startData(){
 let rq = false, deferred = false;
 function render(){ if (rq) return; rq = true; requestAnimationFrame(() => { rq = false; doRender(); }); }
 const ICONS = {
+  cards:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="3" width="14" height="18" rx="2"/><path d="M9 8h6M9 12h6M9 16h3"/></svg>',
+  money:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="6" width="18" height="12" rx="2"/><circle cx="12" cy="12" r="2.5"/></svg>',
+  more:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="5" cy="12" r="1.2"/><circle cx="12" cy="12" r="1.2"/><circle cx="19" cy="12" r="1.2"/></svg>',
   comps:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3"/><path d="M7 4h10l-2.5 3.5L17 11H7"/><path d="M4 21h9"/></svg>',
   table:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20v-6h4v6"/><path d="M10 20V8h4v12"/><path d="M15 20v-4h4v4"/></svg>',
   league:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 20h18"/><path d="M5 20v-6h4v6"/><path d="M10 20V8h4v12"/><path d="M15 20v-4h4v4"/></svg>',
@@ -670,15 +673,17 @@ function doRender(){
   if (S.updateReady) banner.innerHTML = `<div class="wrap"><span>A new version of the app is ready.</span><button data-act="reload">Update now</button></div>`;
   else if (SAMPLE) banner.innerHTML = `<div class="wrap"><span>Sample data, kept on this phone only.</span>${CONFIGURED ? '<a href="./">Open the real league</a>' : ''}</div>`;
   const inApp = S.phase === 'app';
-  // Golfers: Home, Table, Me, Golfers. Organisers: Home, Table, Comps (running months and payments), Golfers, Admin.
-  const tabs = S.isAdmin ? [['home','Home'],['table','Table'],['comps','Comps'],['golfers','Golfers'],['admin','Admin']]
+  // Golfers: Home, Table, Me, Golfers. Organisers: Home, Cards, Money, Table, More (golfers, months and settings live in More).
+  const tabs = S.isAdmin ? [['home','Home'],['cards','Cards'],['money','Money'],['table','Table'],['more','More']]
     : [['home','Home'],['table','Table']].concat(S.myGid ? [['me','Me']] : [], [['golfers','Golfers']]);
   if (S.view === 'league') S.view = 'table';
-  if ((S.view === 'admin' || S.view === 'comps') && !S.isAdmin) S.view = 'home';
+  if (['admin', 'comps', 'cards', 'money', 'more'].includes(S.view) && !S.isAdmin) S.view = S.view === 'more' ? 'golfers' : 'home';
   if (S.view === 'me' && !S.myGid) S.view = 'home';
   const fresh = inApp && S.loaded.cards ? newActivity() : 0;
   try { if (navigator.setAppBadge) { if (fresh) navigator.setAppBadge(fresh); else navigator.clearAppBadge(); } } catch (_) {}
-  $('#tabsIn').innerHTML = inApp ? tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-v="${k}" ${S.view === k ? 'aria-current="page"' : ''}>${ICONS[k]}<span>${l}</span>${k === 'home' && fresh ? `<i class="tbadge">${fresh > 9 ? '9+' : fresh}</i>` : ''}</button>`).join('') : '';
+  const navOn = S.isAdmin && ['golfers', 'comps', 'admin'].includes(S.view) ? 'more' : S.view;
+  const tc = inApp && S.isAdmin && S.loaded.cards ? cardsToCheck().filter(x => x.sent).length : 0;
+  $('#tabsIn').innerHTML = inApp ? tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-v="${k}" ${navOn === k ? 'aria-current="page"' : ''}>${ICONS[k]}<span>${l}</span>${k === 'home' && fresh && !S.isAdmin ? `<i class="tbadge">${fresh > 9 ? '9+' : fresh}</i>` : k === 'cards' && tc ? `<i class="tbadge">${tc > 9 ? '9+' : tc}</i>` : ''}</button>`).join('') : '';
   let html;
   if (S.phase === 'boot' || S.phase === 'checking') html = '<p class="loading">Loading…</p>';
   else if (S.phase === 'error') html = viewError();
@@ -699,6 +704,9 @@ function mainHtml(){
   if (S.view === 'me') return viewMe();
   if (S.view === 'golfers') return S.playerId ? viewPlayer() : viewGolfers();
   if (S.view === 'admin') return viewAdmin();
+  if (S.view === 'cards') return viewCardsTab();
+  if (S.view === 'money') return viewMoney();
+  if (S.view === 'more') return viewMore();
   if (S.view === 'comps') return S.compId ? viewComp() : viewComps();
   return viewHome();
 }
@@ -786,10 +794,9 @@ function viewBootstrap(){
 /* ----- Competitions ----- */
 function viewComps(){
   const comps = Object.values(D.comps).sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')));
-  if (!comps.length) return todoHtml([]) + emptyComps();
-  const open = comps.filter(c => c.status !== 'final').sort((a,b) => String(a.date||'').localeCompare(String(b.date||'')));
-  let h = todoHtml(open);
-  h += `<div class="sec-head" style="margin-top:${h ? 28 : 0}px"><h2>All competitions</h2>${S.isAdmin ? '<button class="btn small" data-act="newComp">+ New competition</button>' : ''}</div>`;
+  if (!comps.length) return backBtn('More', 'toMore') + emptyComps();
+  let h = backBtn('More', 'toMore');
+  h += `<div class="sec-head" style="margin-top:0px"><h2>All competitions</h2>${S.isAdmin ? '<button class="btn small" data-act="newComp">+ New competition</button>' : ''}</div>`;
   h += '<ul class="list">' + comps.map(c => {
     const p = dParts(c.date); const fin = c.status === 'final';
     const lb = fin ? leaderboard(c) : null;
@@ -868,7 +875,7 @@ function viewHome(){
     const last = lastFinal(); return h + (last ? miniTable(last) : '');
   }
   if (c.test) h += `<p class="banner testbanner"><b>Test competition.</b> Nothing here counts or shows to golfers. <button class="textbtn" data-act="testEnd">Finish testing</button></p>`;
-  h += homeHero(c) + creditHomeNote(c) + (twosOn() ? (() => { const x = twosNow(); return x ? twosPanelHtml(x) : ''; })() : '') + (S.isAdmin ? activityHtml() : '') + miniTable(c);
+  h += homeHero(c) + creditHomeNote(c) + (twosOn() ? (() => { const x = twosNow(); return x ? twosPanelHtml(x) : ''; })() : '') + miniTable(c) + (S.isAdmin ? activityHtml() : '');
   const last = lastFinal(); if (last && last.id !== c.id) h += lastMonthHtml(last);
   return h;
 }
@@ -1043,14 +1050,16 @@ function todoHtml(open){
   open.forEach(c => { const chk = entriesFor(c.id).filter(e => payState(e) === 'claimed').length;
     if (chk) items.push(`<li><span class="grp-main"><b>${chk} payment${chk === 1 ? '' : 's'} to check</b><small>${esc(c.name)} · check your Revolut, then confirm</small></span><button class="btn small primary" data-act="payments" data-id="${esc(c.id)}">Check</button></li>`); });
   openComps().forEach(c => compRounds(c).filter(r => roundCloseDue(c, r)).forEach(r => items.push(`<li><span class="grp-main"><b>Close round ${r.n}</b><small>${esc(c.name)} · stops new cards${twosOn() ? ", closes the 2's" : ''} and moves everyone on</small></span><button class="btn small primary" data-act="roundClose" data-cid="${esc(c.id)}" data-round="${r.n}">Close</button></li>`)));
-  if (twosOn()) twosLedger().filter(x => twosCloseDue(x) && !roundCloseDue(x.c, x.r)).forEach(x => items.push(`<li><span class="grp-main"><b>Close the 2's for round ${x.r.n}</b><small>${esc(x.c.name)} · ${esc(twosResult(x))}</small></span><button class="btn small primary" data-act="twosOpen" data-cid="${esc(x.c.id)}" data-round="${x.r.n}">Close</button></li>`));
+  if (twosOn()) { const due = twosLedger().filter(x => twosCloseDue(x) && !roundCloseDue(x.c, x.r));
+    if (due.length > 1) items.push(`<li><span class="grp-main"><b>Close the 2's for ${due.length} rounds</b><small>${esc(due.map(x => 'R' + x.r.n).join(', '))} · ${esc(twosResult(due[0]))} first</small></span><button class="btn small primary" data-act="twosOpen" data-cid="${esc(due[0].c.id)}" data-round="${due[0].r.n}">Start</button></li>`);
+    else due.forEach(x => items.push(`<li><span class="grp-main"><b>Close the 2's for round ${x.r.n}</b><small>${esc(x.c.name)} · ${esc(twosResult(x))}</small></span><button class="btn small primary" data-act="twosOpen" data-cid="${esc(x.c.id)}" data-round="${x.r.n}">Close</button></li>`)); }
   if (twosOn()) twosLedger().filter(x => x.toConfirm > 0 && x.state !== 'played').forEach(x => items.push(`<li><span class="grp-main"><b>${x.toConfirm} 2's payment${x.toConfirm === 1 ? '' : 's'} to confirm</b><small>${esc(x.c.name)} · round ${x.r.n} · check Revolut, then tick them off</small></span><button class="btn small primary" data-act="twosOpen" data-cid="${esc(x.c.id)}" data-round="${x.r.n}">Confirm</button></li>`));
   const tc = cardsToCheck().filter(x => x.sent).length;
-  if (tc) items.push(`<li><span class="grp-main"><b>${tc} card${tc === 1 ? '' : 's'} to check</b><small>Photo${tc === 1 ? '' : 's'} in · check ${tc === 1 ? 'it' : 'them'} against what was entered</small></span><button class="btn small primary" data-act="tab" data-v="admin">Check</button></li>`);
+  if (tc) items.push(`<li><span class="grp-main"><b>${tc} card${tc === 1 ? '' : 's'} to check</b><small>Photo${tc === 1 ? '' : 's'} in · check ${tc === 1 ? 'it' : 'them'} against what was entered</small></span><button class="btn small primary" data-act="tab" data-v="cards">Check</button></li>`);
   const cur = currentComp();
   if (cur) { const L = chaseLists(cur); const a = L.notEntered.length, b = L.unpaid.length;
     if (a || b) items.push(`<li><span class="grp-main"><b>${[a ? `${a} not entered` : '', b ? `${b} not paid` : ''].filter(Boolean).join(' · ')}</b><small>${esc(cur.name)} · send the group a reminder</small></span><button class="btn small primary" data-act="remindAll" data-id="${esc(cur.id)}">${ICONS.share}Remind</button></li>`); }
-  return items.length ? `<section class="todo"><span class="eyebrow">To do</span><ul class="grp">${items.join('')}</ul></section>` : '';
+  return items.length ? `<section class="todo"><span class="eyebrow">Needs you · ${items.length}</span><ul class="grp">${items.join('')}</ul></section>` : `<p class="notebox ok" style="margin:0 0 14px"><b>Nothing needs you right now.</b> Cards, payments and the 2's are all up to date.</p>`;
 }
 function emptyComps(){
   if (!S.isAdmin) return `<section class="empty"><span class="eyebrow">Nothing posted yet</span><h2>No competitions yet</h2><p class="hint">The organiser will post this month's competition here.</p></section>`;
@@ -1058,7 +1067,7 @@ function emptyComps(){
     <ol class="steps">
       <li><div><span><b>Add your golfers</b> with their handicap index and email, or share the app link and approve them as they ask to join.</span><span style="display:flex;gap:6px;flex-wrap:wrap"><button class="btn small" data-act="newGolfer">Add a golfer</button><button class="btn small" data-act="invite">Invite</button></span></div></li>
       <li><div><span><b>Create the month.</b> ${cfg().rounds} rounds, open ${esc(usualDaysText())} (you can pick any days); the best ${cfg().best} count.</span><button class="btn small primary" data-act="newComp">New competition</button></div></li>
-      <li><div><span><b>Check the settings</b> in Admin: entry fee, Revolut link, prizes and points.</span><button class="btn small" data-act="tab" data-v="admin">Open Admin</button></div></li>
+      <li><div><span><b>Check the settings</b> in Admin: entry fee, Revolut link, prizes and points.</span><button class="btn small" data-act="settingsTab" data-v="money">Open Settings</button></div></li>
     </ol></section>`;
 }
 function roundsStrip(c){
@@ -1106,7 +1115,7 @@ function entriesHtml(c, lb){
   const A = S.isAdmin; const fin = c.status === 'final'; const cur = currentRound(c);
   const all = lb.all.slice().sort((a,b) => byName(a.golfer, b.golfer));
   let h = '';
-  if (A && !fin) h += `<div class="entry-tools"><button class="btn primary" data-act="tab" data-v="admin">${ICONS.camera}Check cards</button><button class="btn" data-act="addEntry">+ Add entries</button></div>`;
+  if (A && !fin) h += `<div class="entry-tools"><button class="btn primary" data-act="tab" data-v="cards">${ICONS.camera}Check cards</button><button class="btn" data-act="addEntry">+ Add entries</button></div>`;
   if (A && !fin) { const o = openRoundOf(c); const shut = compRounds(c).filter(r => r.closedAt && iso(new Date()) <= r.to);
     if (o) h += `<button class="btn block" style="margin-top:8px" data-act="roundClose" data-cid="${esc(c.id)}" data-round="${o.n}">Close round ${o.n}</button>`;
     shut.forEach(r => { h += `<p class="hint" style="margin:8px 0 0">Round ${r.n} was closed ${esc(whenText(r.closedAt))}. <button class="textbtn" data-act="roundReopen" data-cid="${esc(c.id)}" data-round="${r.n}">Reopen round ${r.n}</button></p>`; }); }
@@ -1157,7 +1166,7 @@ function boardHtml(c, lb){
   let h = rs.length > 1 ? `<div class="bsel"><button data-act="boardSel" data-v="month" aria-pressed="${sel === 'month'}">Month</button>${rs.map(r => `<button data-act="boardSel" data-v="${r.n}" aria-pressed="${String(sel) === String(r.n)}">R${r.n}</button>`).join('')}</div>` : '';
   if (sel !== 'month' && rs.length > 1) return h + roundBoardHtml(c, Number(sel));
   const nun = S.isAdmin && c.status !== 'final' ? cardsToCheck().filter(x => x.c.id === c.id && x.sent).length : 0;
-  if (nun) h += `<p class="unchkbar"><span>⚠ ${nun} card${nun === 1 ? '' : 's'} not checked yet. Check ${nun === 1 ? 'it' : 'them'} before the prizes.</span><button class="btn small" data-act="tab" data-v="admin">Check</button></p>`;
+  if (nun) h += `<p class="unchkbar"><span>⚠ ${nun} card${nun === 1 ? '' : 's'} not checked yet. Check ${nun === 1 ? 'it' : 'them'} before the prizes.</span><button class="btn small" data-act="tab" data-v="cards">Check</button></p>`;
   return h + monthListHtml(c, lb) + (lb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareTable" data-id="${esc(c.id)}">${ICONS.share}Share the table</button>` : '');
 }
 function monthListHtml(c, lb){
@@ -1334,7 +1343,7 @@ function installPanelHtml(){
 }
 function viewGolfers(){
   const ps = sortedGolfers(); const A = S.isAdmin;
-  let h = `<div class="pagehead"><div><span class="eyebrow">${ps.length} golfer${ps.length === 1 ? '' : 's'}</span><h1>Golfers</h1></div><span style="display:flex;gap:8px"><button class="btn small" data-act="invite">${ICONS.share}Invite</button>${A ? '<button class="btn small primary" data-act="newGolfer">+ Add</button>' : ''}</span></div>`;
+  let h = (A ? backBtn('More', 'toMore') : '') + `<div class="pagehead"><div><span class="eyebrow">${ps.length} golfer${ps.length === 1 ? '' : 's'}</span><h1>Golfers</h1></div><span style="display:flex;gap:8px"><button class="btn small" data-act="invite">${ICONS.share}Invite</button>${A ? '<button class="btn small primary" data-act="newGolfer">+ Add</button>' : ''}</span></div>`;
   h += installPanelHtml();
   const reqs = A ? Object.entries(D.requests || {}).sort((a, b) => (a[1].createdAt || 0) - (b[1].createdAt || 0)) : [];
   if (reqs.length) h += `<section class="approvals joinreqs"><span class="eyebrow">Asking to join (${reqs.length})</span><ul class="grp">${reqs.map(([email, r]) => `<li><span class="avatar sm">${esc(initials(r.name))}</span><span class="grp-main"><b>${esc(r.name)}</b><small>${esc(email)}${r.hi != null ? ' · Hcp ' + esc(fmtHi(r.hi)) : ''}</small></span><button class="btn small primary" data-act="reviewJoin" data-email="${esc(email)}">Review</button></li>`).join('')}</ul></section>`;
@@ -1618,6 +1627,70 @@ function sheetCredit(){
     : `<li><span><b>${x.type === 'twos' ? "2's club" : 'Monthly entry'} · ${Number(x.amount) < 0 ? '−' : '+'}${euro(Math.abs(Number(x.amount)))}</b><small>${esc(shortDay(x.at))}${x.edited ? ' · changed ' + esc(shortDay(x.edited)) : ''}</small></span><span class="credit-btns"><button class="btn small" data-act="creditEditOpen" data-i="${x.i}">Change</button><button class="btn small" data-act="creditDel" data-i="${x.i}">Remove</button></span></li>`).join('')}</ul>`;
   return h;
 }
+/* ---------- Organiser: Cards, Money and More ----------
+   Cards: one round at a time, filtered by what needs doing. Money: what's in, what's owed, what's to pay out (behind the
+   admin code). More: golfers, months and every setting, each as one short row with its current value. */
+function cardsComp(){ const c = currentComp(); if (c) return c; return Object.values(D.comps).filter(x => x && !x.test && x.status === 'open').sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')))[0] || null; }
+function cardsRoundList(c, n){
+  const gids = new Set(entriesFor(c.id).map(e => e.golferId)); Object.values(D.cards).forEach(k => { if (k && k.compId === c.id && Number(k.round) === n && D.golfers[k.golferId]) gids.add(k.golferId); });
+  return [...gids].filter(g => D.golfers[g]).map(gid => { const card = cardOf(c.id, n, gid); const sc = scoreCard(c, n, gid); const started = cardStarted(card) || !!(card && card.scores && Object.keys(card.scores).length);
+    const photo = !!(card && card.photoAt); const done = !!(card && checkedBy(card));
+    const kind = !started ? 'notstarted' : done ? 'done' : photo && sc.complete && sc.marked ? 'check' : 'nophoto';
+    return {gid, card, sc, kind, photo}; }).sort((a, b) => byName(D.golfers[a.gid], D.golfers[b.gid]));
+}
+function viewCardsTab(){
+  const c = cardsComp(); let h = `<div class="pagehead"><div><span class="eyebrow">${c ? esc(c.name) : 'Cards'}</span><h1>Cards</h1></div></div>`;
+  if (!c) return h + `<section class="empty"><p class="hint">No month running. Create one from Home.</p></section>`;
+  const rs = compRounds(c).filter(r => roundState(r) !== 'upcoming'); if (!rs.length) return h + `<p class="notebox">Round 1 opens ${esc(shortRange(compRounds(c)[0] || {}))}. Cards show here once golfers start.</p>`;
+  if (!rs.some(r => r.n === S.cardsRound)) S.cardsRound = (rs.find(r => roundState(r) === 'open') || rs[rs.length - 1]).n;
+  const n = S.cardsRound; const L = cardsRoundList(c, n); const cnt = k => L.filter(x => x.kind === k).length;
+  if (!S.cardsFilter || (!cnt(S.cardsFilter) && S.cardsFilter !== 'done')) S.cardsFilter = cnt('check') ? 'check' : cnt('nophoto') ? 'nophoto' : cnt('notstarted') ? 'notstarted' : 'done';
+  h += `<div class="seg rsel" role="group" aria-label="Round" style="display:grid;grid-template-columns:repeat(${compRounds(c).length},minmax(0,1fr))">${compRounds(c).map(r => `<button data-act="cardsRound" data-v="${r.n}" aria-pressed="${r.n === n}" ${roundState(r) === 'upcoming' ? 'disabled' : ''}>R${r.n}${roundState(r) === 'open' ? ' · open' : ''}</button>`).join('')}</div>`;
+  const F = [['check', 'To check'], ['nophoto', 'No photo'], ['notstarted', 'Not started'], ['done', 'Done']];
+  h += `<div class="fchips" role="group" aria-label="Show">${F.map(([k, l]) => `<button class="fchip" data-act="cardsFilter" data-v="${k}" aria-pressed="${S.cardsFilter === k}">${l} <span>${cnt(k)}</span></button>`).join('')}</div>`;
+  const at = x => `data-cid="${esc(c.id)}" data-round="${n}" data-gid="${esc(x.gid)}"`; const u = sc => unitFor(sc.rc.format) || '';
+  const open = compRounds(c).find(r => r.n === n && roundState(r) === 'open');
+  const remind = (x, why) => `<a class="btn small" href="${esc(wa(`Hi ${firstName(gName(x.gid))}, ${why} ${appUrl()}`))}" target="_blank" rel="noopener">${ICONS.share}Remind</a>`;
+  const rows = L.filter(x => x.kind === S.cardsFilter).map(x => {
+    const g = D.golfers[x.gid]; const val = x.sc.filled ? `${esc(cardValueText(x.sc))}${u(x.sc) ? ' ' + esc(u(x.sc)) : ''}` : '';
+    let sub = '', act = '';
+    if (x.kind === 'check') { sub = `${val} · photo in ${esc(whenText(x.card.photoAt))}${x.card.scanned && x.card.scanned.by === 'organiser' ? ' · changed since you checked it' : ''}`; act = `<button class="btn small primary" data-act="checkStored" ${at(x)}>Check</button>`; }
+    else if (x.kind === 'nophoto') { sub = !x.sc.complete ? `${x.sc.filled} of ${x.sc.rc.holes.length} holes in` : !x.sc.marked ? `${val} · marker not ticked` : `${val} · no photo yet`;
+      act = (open ? remind(x, !x.sc.complete || !x.sc.marked ? `your round ${n} card isn't finished. Enter your scores, add your marker and tick it signed, then upload a photo of the card before midnight.` : `there's no photo of your round ${n} card yet. Tap Upload a photo of my card before midnight, or it won't count.`) : '') + `<button class="btn small" data-act="uploadCard" ${at(x)}>${ICONS.camera}Upload</button>`; }
+    else if (x.kind === 'notstarted') { sub = entryOf(c.id, x.gid) ? 'Entered · no card yet' : "2's only · no card yet"; act = open ? remind(x, `round ${n} of ${c.name} is open. Tap Start my round in the app before you tee off.`) : `<button class="btn small" data-act="uploadCard" ${at(x)}>${ICONS.camera}Upload</button>`; }
+    else { sub = `${val} · checked${x.card.scanned && x.card.scanned.at ? ' ' + esc(whenText(x.card.scanned.at)) : ''}`; }
+    return `<li><button class="grp-main linkrow" data-act="openCard" ${at(x)}><b>${esc(g.name)}</b><small>${sub}</small></button><span class="cbtns">${act}</span></li>`; });
+  h += rows.length ? `<ul class="grp checklist tall">${rows.join('')}</ul>` : `<p class="notebox ok">${{check: 'No cards waiting to be checked.', nophoto: 'Every card that has started has a photo in.', notstarted: 'Everyone entered has started this round.', done: 'No cards checked yet.'}[S.cardsFilter]}</p>`;
+  const ready = cardsToCheck().filter(x => x.c.id === c.id && Number(x.card.round) === n && cardCounts(c.id, n, x.card.golferId)).length;
+  if (S.cardsFilter === 'check' && ready > 1) h += `<button class="btn block" style="margin-top:10px" data-act="checkAll">✓ Mark all ${ready} checked</button><p class="hint" style="margin-top:6px">Only for cards you've already checked another way: this skips the photo check.</p>`;
+  h += `<section><div class="sec-head"><h2>Got a card on WhatsApp?</h2></div><div class="panel">${uploadToolsHtml(c).replace('margin-top:14px', 'margin-top:0')}</div></section>`;
+  return h + startForHtml();
+}
+function viewMoney(){
+  if (!S.loaded.adminCode) return '<p class="loading">Loading…</p>';
+  if (!adminUnlocked() || S.changing) return viewLock();
+  const c = currentComp(); const fee = c ? compFee(c) : 0; const es = c ? entriesFor(c.id) : [];
+  const paid = es.filter(e => payState(e) === 'paid').length, claimed = es.filter(e => payState(e) === 'claimed').length;
+  const owed = prizeList().filter(x => !x.paid).reduce((a, x) => a + (x.amt || 0), 0);
+  let h = `<div class="pagehead"><div><span class="eyebrow">${c ? esc(c.name) : 'Organiser'}</span><h1>Money</h1></div><button class="btn small" data-act="lockAdmin">Lock</button></div>`;
+  h += `<div class="mtot"><div><b>${euro(paid * fee)}</b><span>entries in${c ? ` · ${paid} of ${es.length}` : ''}</span></div><div><b>${claimed}</b><span>to confirm</span></div><div class="${owed ? 'due' : ''}"><b>${euro(owed)}</b><span>to pay out</span></div></div>`;
+  h += moneyShortcutsHtml() + chaseHtml(['unpaid', 'notin', 'twos']) + prizesHtml();
+  h += `<button class="btn block" style="margin-top:14px" data-act="settingsTab" data-v="money">Fee, prize split, 2's club and credit</button>`;
+  return h;
+}
+function viewMore(){
+  const k = cfg(); const ps = sortedGolfers(); const reqs = Object.keys(D.requests || {}).length; const admins = (D.admins && D.admins.emails) || [];
+  const comps = Object.values(D.comps).filter(x => x && !x.test); const open = comps.filter(x => x.status === 'open').length;
+  const row = (act, v, label, val, warn) => `<li><button class="morerow" data-act="${act}" ${v ? `data-v="${v}"` : ''}><span>${label}</span><small class="${warn ? 'warntext' : ''}">${val}</small><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M9 6l6 6-6 6"/></svg></button></li>`;
+  const grp = (t, rows) => `<section><div class="sec-head"><h2>${t}</h2></div><ul class="morelist">${rows.join('')}</ul></section>`;
+  let h = `<div class="pagehead"><div><span class="eyebrow">Organiser</span><h1>More</h1></div>${S.myGid ? '<button class="btn small" data-act="golferView">See it as a golfer</button>' : ''}</div>`;
+  h += installPanelHtml();
+  h += grp('People', [row('tab', 'golfers', 'Golfers', `${ps.length}${reqs ? ` · ${reqs} asking to join` : ''}`, reqs), row('settingsTab', 'rules', 'Handicap watch list', `${watchList().length || 'nobody'} to look at`)]);
+  h += grp('Months', [row('tab', 'comps', 'Competitions', `${comps.length} month${comps.length === 1 ? '' : 's'}${open ? ` · ${open} running` : ''}`), row('settingsTab', 'rules', 'Rounds, points and handicaps', `${k.rounds} rounds · best ${k.best}`)]);
+  h += grp('Money', [row('settingsTab', 'money', 'Entry fee and prizes', `${euro(k.fee)} · ${(k.prize || []).join(' / ')}`), row('settingsTab', 'money', "2's club", k.twosOn ? `${euro(k.twosFee)} a round · on` : 'off'), row('settingsTab', 'money', 'Revolut and credit', k.revtag ? '@' + esc(k.revtag) : 'not set', !k.revtag)]);
+  h += grp('App', [row('settingsTab', 'setup', 'Reminders', 'phone notifications'), row('settingsTab', 'setup', 'Organisers', esc(admins.map(e => { const m = (D.members || {})[e]; return m && m.golferId && D.golfers[m.golferId] ? firstName(D.golfers[m.golferId].name) : e.split('@')[0]; }).join(', ') || 'you')), row('settingsTab', 'setup', 'Admin code, course card and tests', '')]);
+  return h;
+}
 function viewAdmin(){
   if (!S.loaded.adminCode) return '<p class="loading">Loading…</p>';
   if (!adminUnlocked() || S.changing) return viewLock();
@@ -1626,25 +1699,24 @@ function viewAdmin(){
   const n = (id, v, extra) => `<input type="number" id="${id}" value="${esc(v)}" ${extra || ''}>`;
   const kittyPct = 100 - k.prize.reduce((a,b)=>a+b,0);
   const admins = (D.admins && D.admins.emails) || [];
-  return `<div class="pagehead"><div><span class="eyebrow">Organiser</span><h1>Admin</h1></div><button class="btn small" data-act="lockAdmin">Lock</button></div>
-  <div class="seg admintabs" role="tablist">${[["cards","Cards"],["money","Money"],["rules","Rules"],["setup","Setup"]].map(([k2, l]) => `<button data-act="adminTab" data-v="${k2}" aria-pressed="${(S.adminTab || "cards") === k2}">${l}</button>`).join("")}</div>
-  <div class="admin-tabs" data-show="${S.adminTab || 'cards'}">
-  <div data-tab="cards">${chaseHtml()}${checkCardsHtml()}${startForHtml()}</div>
+  if (!['money', 'rules', 'setup'].includes(S.adminTab)) S.adminTab = 'money';
+  return `${backBtn('More', 'toMore')}<div class="pagehead"><div><span class="eyebrow">Organiser</span><h1>Settings</h1></div><button class="btn small" data-act="lockAdmin">Lock</button></div>
+  <div class="seg admintabs" role="tablist">${[["money","Money"],["rules","Rules"],["setup","Setup"]].map(([k2, l]) => `<button data-act="adminTab" data-v="${k2}" aria-pressed="${S.adminTab === k2}">${l}</button>`).join("")}</div>
+  <div class="admin-tabs" data-show="${S.adminTab}">
   <div data-tab="setup">${testCompHtml()}${holePlayHtml()}</div>
   <div data-tab="rules">${watchHtml()}</div>
-  <div data-tab="money">${moneyShortcutsHtml()}${prizesHtml()}</div>
   <p class="hint" data-tab="money rules" style="margin:14px 0 14px">Settings: changes save as you go, and you'll see "Settings saved" each time. The button at the bottom saves everything again if you want to be sure.</p>
   <form id="setupForm" class="setup" onsubmit="return false">
     <section data-tab="money"><div class="sec-head" style="margin-top:0"><h2>Entry & payments</h2></div><div class="panel">
       <div class="grid2"><label class="field"><span>Entry fee (€)</span>${n('s-fee', k.fee, 'min="0" step="1"')}</label><label class="field"><span>Revolut username</span><input type="text" id="s-rev" value="${esc(k.revtag)}" placeholder="e.g. johnsmith" autocapitalize="off" autocorrect="off"></label></div>
-      <p class="hint">Entries are paid through Revolut only. Golfers get a button for revolut.me/${esc(k.revtag)}, where they can pay in the Revolut app, or by debit card, Apple Pay or Google Pay without a Revolut account. They tap "I've paid" and you confirm it under Payments.</p>
-      <p class="hint">For card payments from people without Revolut, turn on Revtag discoverability in your Revolut app's privacy settings. Revolut also limits how much you can receive by card through your link each week (the limit is shown in your Revolut app). Payments from other Revolut users have no limit.</p></div></section>
+      <details class="about"><summary>About Revolut payments</summary><p class="hint">Entries are paid through Revolut only. Golfers get a button for revolut.me/${esc(k.revtag)}, where they can pay in the Revolut app, or by debit card, Apple Pay or Google Pay without a Revolut account. They tap "I've paid" and you confirm it under Payments.</p>
+      <p class="hint">For card payments from people without Revolut, turn on Revtag discoverability in your Revolut app's privacy settings. Revolut also limits how much you can receive by card through your link each week (the limit is shown in your Revolut app). Payments from other Revolut users have no limit.</p></details></div></section>
     <section data-tab="money"><div class="sec-head"><h2>Prize money</h2></div><div class="panel"><div class="grid2"><label class="field"><span>Winner %</span>${n('s-p1', k.prize[0] != null ? k.prize[0] : 60)}</label><label class="field"><span>Runner-up %</span>${n('s-p2', k.prize[1] != null ? k.prize[1] : 40)}</label></div>
       <p class="hint">${kittyPct > 0 ? `The other ${kittyPct}% of each pot stays in the kitty.` : kittyPct < 0 ? 'These add up to more than 100%.' : 'The whole pot goes to the top two.'}</p></div></section>
     <section data-tab="rules"><div class="sec-head"><h2>Cards</h2></div><div class="panel"><label class="check" style="margin:0"><input type="checkbox" id="s-photoReq" ${k.photoRequired !== false ? 'checked' : ''}><span><b>Golfers must upload a photo of their card</b><small>A golfer's card only counts once they've uploaded a photo of the signed card in the app, by midnight. Cards you enter or upload yourself don't need it.</small></span></label></div></section>
     <section data-tab="money"><div class="sec-head"><h2>2's club</h2></div><div class="panel"><label class="check" style="margin-bottom:10px"><input type="checkbox" id="s-twosOn" ${k.twosOn ? 'checked' : ''}><span><b>Run the 2's club</b><small>Golfers join and pay each round before they tee off, from Home or when they tap Start my round.</small></span></label>
       <div class="grid2"><label class="field"><span>Cost a round (€)</span>${n('s-twosFee', k.twosFee, 'min="1" step="1"')}</label></div>
-      <p class="hint">Paid on Revolut before teeing off, and only paid golfers are in. A gross 2 on any hole wins, each 2 is a share of the pot, and a hole-in-one takes the whole pot. Shares are rounded down to the euro, with the leftover kept in the pot. With no 2s the pot rolls over to the next round.</p></div></section>
+      <details class="about"><summary>How the 2's club works</summary><p class="hint">Paid on Revolut before teeing off, and only paid golfers are in. A gross 2 on any hole wins, each 2 is a share of the pot, and a hole-in-one takes the whole pot. Shares are rounded down to the euro, with the leftover kept in the pot. With no 2s the pot rolls over to the next round.</p></details></div></section>
     <section data-tab="rules"><div class="sec-head"><h2>League points</h2></div><div class="panel"><p class="hint" style="margin-top:0"><b>New months use "By players"</b> (from December): the round winner gets 1 point for every paid player that month plus a bonus point, 2nd one fewer, and so on down to 1. You can change it in each month's settings. These fixed points are for months set to Fixed, like November:</p><div class="grid5"><label class="field"><span>1st</span>${n('s-pt1', k.points[0])}</label><label class="field"><span>2nd</span>${n('s-pt2', k.points[1])}</label><label class="field"><span>3rd</span>${n('s-pt3', k.points[2])}</label><label class="field"><span>4th</span>${n('s-pt4', k.points[3])}</label><label class="field"><span>Others</span>${n('s-pte', k.entryPoint)}</label></div><p class="hint">Given each round, on that round's leaderboard, and each golfer's best rounds count (the same number as "Best cards count" below). "Others" is the point for every other signed card.</p></div></section>
     <section data-tab="rules"><div class="sec-head"><h2>New months</h2></div><div class="panel"><div class="grid2"><label class="field"><span>Rounds</span>${n('s-rounds', k.rounds, 'min="1" max="5"')}</label><label class="field"><span>Best cards count</span>${n('s-best', k.best, 'min="1" max="5"')}</label>
       <label class="field"><span>Rounds usually start on</span><select id="s-rday">${DOWL.map((d, i) => `<option value="${i}" ${roundDays().dow === i ? 'selected' : ''}>${d}</option>`).join('')}</select></label><label class="field"><span>Days each round is open</span>${n('s-rdays', roundDays().len, 'min="1" max="7"')}</label></div><p class="hint">Now: ${esc(usualDaysText())}, one round a week. This only fills in the dates for a new month: you can still change any round's first and last day. One card per golfer per round.</p></div></section>
@@ -2530,8 +2602,8 @@ function chaseData(){
     names => `${c.name} is on: ${fee} covers all ${compRounds(c).length} rounds and your best ${compBest(c)} count. Not in yet: ${names}. Enter in the app: ${url}`);
   return {c, open, groups};
 }
-function chaseHtml(){
-  const d = chaseData(); if (!d) return '';
+function chaseHtml(only){
+  const d0 = chaseData(); if (!d0) return ''; const d = only ? Object.assign({}, d0, {groups: d0.groups.filter(g => only.includes(g.key))}) : d0;
   let h = `<section><div class="sec-head"><h2>Chase list</h2></div><div class="panel">`;
   if (!d.groups.length) return h + `<p class="notebox ok" style="margin:0">Nobody to chase. Everyone's entered, paid, finished and sent.</p></div></section>`;
   h += `<p class="hint" style="margin-top:0">Tap <b>Remind</b> to open WhatsApp with a message ready; pick the golfer and send. <b>Remind all</b> writes one message for the group.</p>`;
@@ -2620,9 +2692,13 @@ function checkCardsHtml(){
   h += `<p class="hint" style="margin-top:0">Golfers upload a photo of their card with their scores. Tap <b>Check</b> and the app reads the photo and puts it next to what they entered, using the handicap in the app. If someone sends you their card on WhatsApp instead, save the photo and tap <b>Upload card</b>.</p>`;
   const ready = list.filter(x => cardCounts(x.c.id, x.card.round, x.card.golferId)).length;
   h += list.length ? `<ul class="grp checklist">${list.map(x => `<li><span class="grp-main"><b>${esc(gName(x.card.golferId))} · R${x.card.round} · ${esc(cardValueText(x.sc))}${u(x.sc) ? ' ' + esc(u(x.sc)) : ''}</b><small>${x.sent ? 'Photo in ' + esc(whenText(x.card.photoAt)) : photoRequired(x.card) ? 'No photo yet' : 'No photo'}${x.card.scanned && x.card.scanned.by === 'organiser' ? ' · changed since you checked it' : ''}</small></span>${x.sent ? `<button class="btn small primary" data-act="checkStored" data-cid="${esc(x.c.id)}" data-round="${x.card.round}" data-gid="${esc(x.card.golferId)}">Check</button>` : `<button class="btn small" data-act="uploadCard" data-cid="${esc(x.c.id)}" data-round="${x.card.round}" data-gid="${esc(x.card.golferId)}">${ICONS.camera}Upload card</button>`}</li>`).join('')}</ul>${ready ? `<button class="btn block" style="margin-top:10px" data-act="checkAll">✓ Mark ${ready === list.length ? 'all ' : ''}${ready} card${ready === 1 ? '' : 's'} checked</button><p class="hint" style="margin-top:6px">For when you've already checked them against the photos on WhatsApp.${ready < list.length ? " Cards that don't count yet (not sent) stay on the list." : ''}</p>` : ''}` : `<p class="notebox">No cards waiting. Every signed card has been checked.</p>`;
-  if (cur) { const rs = compRounds(cur); const gs = sortedGolfers(); const now = currentRound(cur);
-    if (rs.length && gs.length) h += `<p class="hint" style="margin-top:14px">Upload a card for anyone else, or test one. A test checks the photo against any round, and nothing is saved.</p><div class="grid2"><label class="field"><span>Golfer</span><select id="up-g">${gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label><label class="field"><span>Round</span><select id="up-r">${rs.map(r => `<option value="${r.n}" ${r.n === now ? 'selected' : ''}>Round ${r.n} · ${esc(shortRange(r))}</option>`).join('')}</select></label></div><div class="entry-tools"><button class="btn" data-act="uploadFor" data-cid="${esc(cur.id)}">${ICONS.camera}Upload a card</button><button class="btn" data-act="testFor" data-cid="${esc(cur.id)}">Test a card</button></div><button class="btn primary block" style="margin-top:8px" data-act="bulkPick" data-cid="${esc(cur.id)}">${ICONS.camera}Upload several cards</button><p class="hint" style="margin-top:6px">Pick all the round's card photos at once. The app reads them, then takes you through each golfer one at a time.</p>`; }
+  if (cur) h += uploadToolsHtml(cur);
   return h + `</div></section>`;
+}
+function uploadToolsHtml(cur){ let h = '';
+  { const rs = compRounds(cur); const gs = sortedGolfers(); const now = currentRound(cur);
+    if (rs.length && gs.length) h += `<p class="hint" style="margin-top:14px">Upload a card for anyone else, or test one. A test checks the photo against any round, and nothing is saved.</p><div class="grid2"><label class="field"><span>Golfer</span><select id="up-g">${gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label><label class="field"><span>Round</span><select id="up-r">${rs.map(r => `<option value="${r.n}" ${r.n === now ? 'selected' : ''}>Round ${r.n} · ${esc(shortRange(r))}</option>`).join('')}</select></label></div><div class="entry-tools"><button class="btn" data-act="uploadFor" data-cid="${esc(cur.id)}">${ICONS.camera}Upload a card</button><button class="btn" data-act="testFor" data-cid="${esc(cur.id)}">Test a card</button></div><button class="btn primary block" style="margin-top:8px" data-act="bulkPick" data-cid="${esc(cur.id)}">${ICONS.camera}Upload several cards</button><p class="hint" style="margin-top:6px">Pick all the round's card photos at once. The app reads them, then takes you through each golfer one at a time.</p>`; }
+  return h;
 }
 
 function saveCard(cid, round, gid, scores){
@@ -2830,6 +2906,10 @@ const ACT = {
       const data = Object.assign(cardBase(c.id, n, gid), {startedAt: now, deadline: Math.min(endOfDay(now), roundCloses(c, n)), updatedAt: now, updatedBy: S.user.uid});
       if (!entryOf(c.id, gid)) data.twosOnly = true; else delete data.twosOnly;
       if (await put(path, data)) { localSet(path, data); MEMO = {}; render(); toast(`Round ${n} started for ${gName(gid)} at ${whenText(now)}`); } }); },
+  cardsRound(el){ S.cardsRound = Number(el.dataset.v); S.cardsFilter = null; render(); },
+  cardsFilter(el){ S.cardsFilter = el.dataset.v; render(); },
+  toMore(){ S.view = 'more'; S.compId = null; S.playerId = null; top(); render(); },
+  settingsTab(el){ S.view = 'admin'; S.adminTab = el.dataset.v || 'money'; top(); render(); },
   adminTab(el){ S.adminTab = el.dataset.v; top(); render(); },
   checkAll(){ if (!S.isAdmin) return; const list = cardsToCheck().filter(x => cardCounts(x.c.id, x.card.round, x.card.golferId)); if (!list.length) return; const n = list.length; const left = cardsToCheck().length - n;
     askConfirm(`Mark ${n} card${n === 1 ? '' : 's'} as checked?`, `Use this once you've checked ${n === 1 ? 'it' : 'them'} against the photos you were sent. ${n === 1 ? 'It comes' : 'They come'} off the list, and nothing on the cards changes.${left ? ` ${left} card${left === 1 ? " that doesn't" : "s that don't"} count yet stay${left === 1 ? 's' : ''} on the list.` : ''} If a golfer changes a card afterwards, it comes back on the list.`, 'Mark checked', async () => {
