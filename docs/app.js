@@ -631,7 +631,7 @@ function startData(){
   if (S.adminRole) { const tick = setInterval(() => { if (S.loaded.golfers && S.loaded.comps && S.loaded.entries) { clearInterval(tick); syncCredit(); } }, 900); dataUnsubs.push(() => clearInterval(tick)); }
   // The 2's club: quiet if the security rules for it haven't been added yet.
   dataUnsubs.push(be.watchGroup('twos', docs => { D.twos = {}; docs.forEach(d => { const s = d.path.split('/'); D.twos[s[1] + '/' + d.id] = Object.assign({}, d.data, {id:d.id, compId:s[1]}); }); MEMO = {}; render(); }, e => console.warn('2s club', e)));
-  if (S.user && S.user.uid) dataUnsubs.push(be.watch('push/' + S.user.uid, d => { S.push = d ? d.data : null; render(); }, () => { S.push = null; }));
+  if (S.user && S.user.uid) dataUnsubs.push(be.watch('push/' + S.user.uid, d => { S.push = d ? d.data : null; render(); recordApp(); }, () => { S.push = null; }));
   dataUnsubs.push(be.watch('config/settings', d => { D.settings = d ? d.data : null; S.loaded.settings = true; MEMO = {}; render(); }, err));
   if (S.adminRole) {
     dataUnsubs.push(be.watch('config/admin', d => { D.adminCode = d ? d.data : null; restoreAdmin(); S.loaded.adminCode = true; render(); }, () => { D.adminCode = null; S.loaded.adminCode = true; render(); }));
@@ -1339,8 +1339,12 @@ function viewGolfers(){
   h += `<div class="seg" role="group" aria-label="View" style="margin-top:0"><button data-act="golferTab" data-v="list" aria-pressed="${S.golferTab !== 'hcp'}">Golfers</button><button data-act="golferTab" data-v="hcp" aria-pressed="${S.golferTab === 'hcp'}">Handicaps</button></div>`;
   if (S.golferTab === 'hcp') return h + handicapsHtml(ps);
   const lg = league(S.season); const emails = golferEmails(); const L = hcpLedger();
+  if (A && D.pushAll) { const inf = ps.map(p => appInfo(p.id)); const na = inf.filter(x => x.app).length, nr = inf.filter(x => x.rem).length;
+    h += `<p class="appsum"><span class="tag app">📱 ${na} of ${ps.length} have the app</span><span class="tag rem">🔔 ${nr} with reminders on</span></p>`; }
   h += '<ul class="list">' + ps.map(p => { const r = lg.find(x => x.id === p.id); const l = L[p.id]; const last = l && l.events[l.events.length - 1];
-    const sub = A ? (emails[p.id] ? esc(emails[p.id]) : '<span class="warntext">No email, so they can\'t sign in</span>') : r ? `${ord(r.pos)} in the ${S.season === 'all' ? 'all-time' : S.season} league · ${r.pts} pts` : 'No league points yet';
+    const ai = A && D.pushAll ? appInfo(p.id) : null;
+    const tags = ai ? `<span class="apptags">${ai.app ? `<span class="tag app" title="Last opened from the home screen ${esc(whenText(ai.at))}">📱 App${ai.app === 'iphone' ? ' · iPhone' : ai.app === 'android' ? ' · Android' : ''}</span>` : '<span class="tag none">No app yet</span>'}${ai.rem ? '<span class="tag rem">🔔</span>' : ''}</span>` : '';
+    const sub = A ? (emails[p.id] ? esc(emails[p.id]) : '<span class="warntext">No email, so they can\'t sign in</span>') + tags : r ? `${ord(r.pos)} in the ${S.season === 'all' ? 'all-time' : S.season} league · ${r.pts} pts` : 'No league points yet';
     return `<li><button class="row" data-act="openPlayer" data-id="${esc(p.id)}"><span class="avatar">${esc(initials(p.name))}</span><span class="row-main"><span class="row-title">${esc(p.name)}${p.id === S.myGid ? ' (you)' : ''}</span><span class="row-sub">${sub}</span></span><span class="hi">${fmtHi(curHcp(p.id))}<small>${last ? `<span class="${last.change < 0 ? 'cut' : 'rise'}">${fmtChange(last.change)}</span>` : 'Hcp'}</small></span></button></li>`; }).join('') + '</ul>';
   return h;
 }
@@ -1470,6 +1474,20 @@ function vapidKey(){ return (window.RGC_CONFIG && window.RGC_CONFIG.vapidKey) ||
 function pushSupported(){ return 'Notification' in window && 'serviceWorker' in navigator && 'PushManager' in window; }
 function myPushToken(){ try { return localStorage.getItem('rgc-push-token') || ''; } catch (_) { return ''; } }
 function pushOnHere(){ const t = myPushToken(); return !!(t && S.push && Array.isArray(S.push.tokens) && S.push.tokens.includes(t) && (!('Notification' in window) || Notification.permission === 'granted')); }
+// When a golfer opens the app from their phone's home screen, note it (once a day) in their push/{uid} doc, inside prefs
+// (prefs.app = 'android' / 'iphone', prefs.appAt), so the organiser can see who has the app. Needs no rule changes.
+function appPlatform(){ const ua = navigator.userAgent || ''; return /iphone|ipad|ipod/i.test(ua) ? 'iphone' : /android/i.test(ua) ? 'android' : 'other'; }
+async function recordApp(){
+  if (S.appRecorded || !S.user || !S.user.uid || !S.myGid || !isInstalled()) return; S.appRecorded = true;
+  const cur = S.push || {}; const pr = pushPrefs(); const plat = appPlatform();
+  if (pr.app === plat && pr.appAt && Date.now() - pr.appAt < 20 * 3600e3) return;
+  const data = {uid: S.user.uid, golferId: S.myGid, email: S.user.email, tokens: (cur.tokens || []).slice(0, 5), prefs: Object.assign(pr, {app: plat, appAt: Date.now()}), updatedAt: Date.now()};
+  try { await be.set('push/' + S.user.uid, data); } catch (e) { console.warn('app note', e); }
+}
+// Who has the app / reminders, from the push docs (organiser only).
+function appInfo(gid){ const ds = (D.pushAll || []).filter(x => x && x.golferId === gid); if (!ds.length) return {app: null, rem: false};
+  const a = ds.map(x => x.prefs || {}).filter(p => p.app).sort((x, y) => (y.appAt || 0) - (x.appAt || 0))[0];
+  return {app: a ? a.app : null, at: a ? a.appAt : null, rem: ds.some(x => Array.isArray(x.tokens) && x.tokens.length)}; }
 function pushPrefs(){ return Object.assign({eve: true, nudge: true}, (S.push && S.push.prefs) || {}); }
 function pushPanelHtml(){
   if (!vapidKey() || !S.myGid) return '';
