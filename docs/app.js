@@ -1099,7 +1099,8 @@ function roundCells(c, row){
     // The golfer's place in that round, once their card counts ("1st", or "T2" when level after countback too).
     const rp = sc && sc.counts ? roundBoard(c, r.n).ranked.find(x => x.gid === row.gid) : null;
     const pl = rp ? `<b class="rp" aria-label="${rp.tied ? 'tied ' : ''}${ord(rp.pos)} in round ${r.n}">${rp.tied ? 'T' + rp.pos : ord(rp.pos)}</b>` : '';
-    return `<span class="rc ${cls}"><i>R${r.n}</i>${esc(v)}${pl}</span>`; }).join('');
+    const un = S.isAdmin && c.status !== 'final' && sc && sc.counts && sc.card && sc.card.photoAt && !checkedBy(sc.card);
+    return `<span class="rc ${cls}${un ? ' unchk' : ''}"${un ? ' title="Not checked yet"' : ''}><i>R${r.n}</i>${un ? '<em aria-label="not checked yet">⚠</em>' : ''}${esc(v)}${pl}</span>`; }).join('');
 }
 function entriesHtml(c, lb){
   const A = S.isAdmin; const fin = c.status === 'final'; const cur = currentRound(c);
@@ -1155,6 +1156,8 @@ function boardHtml(c, lb){
   const rs = compRounds(c); const sel = S.boardSel;
   let h = rs.length > 1 ? `<div class="bsel"><button data-act="boardSel" data-v="month" aria-pressed="${sel === 'month'}">Month</button>${rs.map(r => `<button data-act="boardSel" data-v="${r.n}" aria-pressed="${String(sel) === String(r.n)}">R${r.n}</button>`).join('')}</div>` : '';
   if (sel !== 'month' && rs.length > 1) return h + roundBoardHtml(c, Number(sel));
+  const nun = S.isAdmin && c.status !== 'final' ? cardsToCheck().filter(x => x.c.id === c.id && x.sent).length : 0;
+  if (nun) h += `<p class="unchkbar"><span>⚠ ${nun} card${nun === 1 ? '' : 's'} not checked yet. Check ${nun === 1 ? 'it' : 'them'} before the prizes.</span><button class="btn small" data-act="tab" data-v="admin">Check</button></p>`;
   return h + monthListHtml(c, lb) + (lb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareTable" data-id="${esc(c.id)}">${ICONS.share}Share the table</button>` : '');
 }
 function monthListHtml(c, lb){
@@ -2337,7 +2340,7 @@ async function runBulk(){
 function bulkGo(sh, i){
   const B = sh.bulk; B.i = i; if (S.sheet !== sh) return;
   if (i >= B.items.length) { sh.phase = 'bulkdone'; renderSheet(); return; }
-  const it = B.items[i]; sh.ctx = Object.assign({}, sh.ctx, {gid: it.gid}); sh.file = it.file; sh.thumbs = it.thumb ? [it.thumb] : []; sh.found = it.f ? [it.f] : []; sh.pick = it.f ? 0 : null; sh.diff = []; sh.edits = {};
+  const it = B.items[i]; sh.ctx = Object.assign({}, sh.ctx, {gid: it.gid}); sh.file = it.file; sh.thumbs = it.thumb ? [it.thumb] : []; sh.found = it.f ? [it.f] : []; sh.pick = it.f ? 0 : null; sh.diff = []; sh.edits = {}; sh.mRes = null; sh.sigRes = false;
   sh.err = it.err || ''; sh.errDetail = '';
   sh.phase = !it.gid ? 'who' : it.f ? 'compare' : 'manual'; renderSheet(); const el = $('#sheetIn'); if (el && el.parentElement) el.parentElement.scrollTop = 0;
 }
@@ -2346,6 +2349,15 @@ function editedScores(sh){ const {cid, round, gid} = sh.ctx; const card = cardOf
   Object.entries(sh.edits || {}).forEach(([h, v]) => { if (v === null) delete out[h]; else out[h] = v; }); return out; }
 function editedCard(sh){ const {cid, round, gid} = sh.ctx; const c = D.comps[cid]; const card = cardOf(cid, round, gid);
   return Object.keys(sh.edits || {}).length && card ? scoreCard(c, round, gid, Object.assign({}, card, {scores: editedScores(sh)})) : scoreCard(c, round, gid); }
+// Marker on the card against the marker entered: 'differ' (surnames don't match), 'unread' (no name read off the card),
+// or ''. Plus whether a signature was found. blocked = something still to sort before Mark checked.
+function markerCheck(sh, X){
+  const onCard = String((X.f && X.f.marker) || '').trim(), entered = markerName(X.card) || '';
+  const last = v => v.toLowerCase().replace(/[^a-z' -]/g, '').replace(/['-]/g, '').trim().split(/\s+/).pop() || '';
+  const kind = !entered ? '' : !onCard ? 'unread' : last(onCard) !== last(entered) ? 'differ' : '';
+  const sig = !(X.f && X.f.signed);
+  return {onCard, entered, kind, sig, blocked: (!!kind && !sh.mRes) || (sig && !sh.sigRes)};
+}
 function hasEdits(sh){ return !!(sh && sh.edits && Object.keys(sh.edits).length); }
 function editCell(sh, r){ const v = r.g === undefined ? '' : String(r.g); const ed = sh.edits && Object.prototype.hasOwnProperty.call(sh.edits, r.h);
   return `<input class="upedit ${ed ? 'edited' : ''}" data-h="${r.h}" value="${esc(v)}" inputmode="numeric" autocomplete="off" maxlength="2" aria-label="Hole ${r.h} score">`; }
@@ -2401,19 +2413,26 @@ function sheetUpload(){
   if (!X.nothing) X.diff.forEach(hh => { const i = X.entered.rows.findIndex(r => r.h === hh); issues.push(`<b>Hole ${hh}:</b> card says ${esc(val(X.read.rows[i].g))}, ${esc(fn)} entered ${esc(val(X.entered.rows[i].g))}`); });
   const unclearIn = X.f.unclear.filter(hh => X.entered.rc.holes.includes(hh) && !X.diff.includes(hh));
   if (unclearIn.length) issues.push(`<b>Hard to read:</b> ${holesText(unclearIn)} on the photo. Have a look to be sure.`);
-  if (!X.f.signed) issues.push(`<b>No marker signature</b> was found on the card.`);
-  const mOn = String(X.f.marker || '').trim(), mIn = markerName(X.card); const first = v => v.toLowerCase().replace(/[^a-z ]/g, '').trim().split(/\s+/).pop() || '';
-  if (mOn && mIn && first(mOn) !== first(mIn)) issues.push(`<b>Marker:</b> the card reads "${esc(mOn)}", ${esc(fn)} entered "${esc(mIn)}".`);
+  // The marker must match: a different name, or none read off the card, has to be sorted before the card can be marked checked.
+  const M = markerCheck(sh, X); const yes = (act, v, label, primary) => `<button class="btn small ${primary ? 'primary' : ''}" data-act="${act}" data-v="${v}">${label}</button>`;
+  const undo = act => `<button class="textbtn" data-act="${act}" data-v="">Undo</button>`;
+  if (M.sig) issues.push(sh.sigRes ? `<span class="res">✓ <b>Signed:</b> you checked the photo.</span> ${undo('upSig')}` : `<b>No marker signature</b> was found on the card. Zoom in on the photo to check.<span class="ibtns">${yes('upSig', '1', "It's signed")}</span>`);
+  if (M.kind === 'differ') issues.push(sh.mRes === 'card' ? `<span class="res">✓ <b>Marker:</b> changing it to "${esc(M.onCard)}", as on the card.</span> ${undo('upMarker')}` : sh.mRes === 'same' ? `<span class="res">✓ <b>Marker:</b> you confirmed "${esc(M.onCard)}" is ${esc(M.entered)}.</span> ${undo('upMarker')}`
+    : `<b>Marker doesn't match:</b> the card reads "${esc(M.onCard)}", ${esc(fn)} entered "${esc(M.entered)}".<span class="ibtns">${yes('upMarker', 'card', 'Use the name on the card')}${yes('upMarker', 'same', 'Same person')}</span>`);
+  if (M.kind === 'unread') issues.push(sh.mRes ? `<span class="res">✓ <b>Marker:</b> you confirmed the card says ${esc(M.entered)}.</span> ${undo('upMarker')}` : `<b>Marker's name not read</b> on the card. Zoom in to check it says "${esc(M.entered)}".<span class="ibtns">${yes('upMarker', 'same', `It says ${esc(firstName(M.entered) || M.entered)}`)}</span>`);
   if (X.nothing) h += `<p class="notebox">${esc(fn)} hasn't entered scores for round ${round}.${test ? " Here's what this card would score." : " Add the card's scores to their card?"}</p>`;
-  if (issues.length) h += `<div class="issues" role="status"><b class="ih">${issues.length} thing${issues.length === 1 ? '' : 's'} to check</b><ul>${issues.map(x => `<li>${x}</li>`).join('')}</ul><small>Highlighted below. Nothing changes until you choose.</small></div>`;
+  const open = issues.filter(x => !x.startsWith('<span class="res">')).length;
+  if (issues.length) h += `<div class="issues ${open ? '' : 'done'}" role="status"><b class="ih">${open ? `${open} thing${open === 1 ? '' : 's'} to check` : 'All sorted'}</b><ul>${issues.map(x => `<li>${x}</li>`).join('')}</ul><small>Highlighted below. Nothing changes until you choose.</small></div>`;
   else if (!X.nothing) h += `<p class="notebox ok"><b>Nothing to check.</b> Every hole matches what ${esc(fn)} entered, and the card is signed.</p>`;
   if (!test) h += `<p class="hint">Tap any score under <b>Entered</b> to change it${X.diff.length ? ", or tap the card's figure on a hole that differs to use it" : ''}. Tap the photo to zoom in.</p>`;
   h += `<table class="uptable"><thead><tr><th>Hole</th><th>Par</th><th>Card</th><th>Entered</th><th>Pts</th></tr></thead><tbody>${X.entered.rows.map(mark).join('')}</tbody></table>`;
   if (test) return h + `<button class="btn block" style="margin-top:12px" data-act="closeSheet">Done</button>`;
-  h += hasEdits(sh) ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="upUndo">Undo my changes</button><button class="btn primary" data-act="uploadDo" data-m="check">Save changes, mark checked</button></div>`
-    : X.nothing ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Add the card's scores</button></div>`
-    : !X.diff.length ? `<button class="btn primary block" style="margin-top:12px" data-act="uploadDo" data-m="check">Mark checked</button>`
-    : `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="uploadDo" data-m="check">Keep what ${esc(fn)} entered</button><button class="btn" data-act="uploadDo" data-m="useCard">Use the card's scores</button></div><p class="hint" style="margin-top:8px">Pts shows the card's points on holes that differ.</p>`;
+  const blk = M.blocked ? 'disabled' : '';
+  if (M.blocked) h += `<p class="errbox" style="margin-top:12px"><b>Sort the marker first.</b> ${M.sig && !sh.sigRes ? 'Check the signature' : 'Check the marker'} above before marking this card checked.</p>`;
+  h += hasEdits(sh) ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="upUndo">Undo my changes</button><button class="btn primary" data-act="uploadDo" data-m="check" ${blk}>Save changes, mark checked</button></div>`
+    : X.nothing ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="uploadDo" data-m="useCard" ${blk}>Add the card's scores</button></div>`
+    : !X.diff.length ? `<button class="btn primary block" style="margin-top:12px" data-act="uploadDo" data-m="check" ${blk}>Mark checked</button>`
+    : `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="uploadDo" data-m="check" ${blk}>Keep what ${esc(fn)} entered</button><button class="btn" data-act="uploadDo" data-m="useCard" ${blk}>Use the card's scores</button></div><p class="hint" style="margin-top:8px">Pts shows the card's points on holes that differ.</p>`;
   return h + `<button class="textbtn" style="margin-top:8px" data-act="uploadDo" data-m="fix">Save the photo and fix the card myself</button>`;
 }
 /* Photo zoom: full screen, pinch or + / − to zoom, drag to move, double-tap to jump in, ⟳ to turn a sideways photo. */
@@ -2447,6 +2466,7 @@ function loadPhoto(p){ if (D.photos[p] && D.photos[p].img) return Promise.resolv
 async function confirmUpload(mode){
   const sh = S.sheet; if (!sh || sh.type !== 'upload' || !S.isAdmin || sh.ctx.test) return; const {cid, round, gid} = sh.ctx; const back = sh.phase;
   const f = sh.found && sh.pick != null ? sh.found[sh.pick] : null;
+  let M = null; if (f && mode !== 'fix') { M = markerCheck(sh, {f, card: cardOf(cid, round, gid)}); if (M.blocked) { toast('Sort the marker first: check the name and signature on the card.'); return; } }
   sh.phase = 'saving'; renderSheet();
   if (!sh.stored && !(await saveCardPhoto(cid, round, gid, sh.file, true))) { sh.phase = back; renderSheet(); return; }
   if (mode !== 'fix') {
@@ -2454,6 +2474,8 @@ async function confirmUpload(mode){
     const base = cardBase(cid, round, gid); const mine = editedScores(sh); const scores = mode === 'useCard' && f ? Object.assign({}, mine, fromCard) : mine;
     const data = Object.assign(base, {scores, updatedAt: Date.now(), updatedBy: S.user.uid, scanned: {at: Date.now(), by: 'organiser', ok: true, scores: JSON.parse(JSON.stringify(scores)), read: f ? f.scores : null, diff: sh.diff || []}});
     if (f && !base.marker && f.marker) data.marker = f.marker; if (f && !base.signed && f.signed && data.marker) data.signed = true;
+    if (M && M.kind === 'differ' && sh.mRes === 'card' && M.onCard) data.marker = M.onCard;
+    if (M) data.scanned.marker = {onCard: M.onCard || null, entered: M.entered || null, ok: M.kind ? sh.mRes : 'match', signed: M.sig ? 'confirmed' : 'found'};
     const cp = `comps/${cid}/cards/${round}_${gid}`; if (!(await put(cp, data))) { sh.phase = back; renderSheet(); return; } localSet(cp, data);
   }
   if (sh.bulk) { const it = sh.bulk.items[sh.bulk.i]; it.result = mode === 'fix' ? 'fix' : 'done'; sh.bulk.done++; render(); bulkGo(sh, sh.bulk.i + 1); return; }
@@ -2770,6 +2792,8 @@ const ACT = {
     if (sh.phase === 'compare' && sh.pick == null) sh.phase = 'pick'; renderSheet(); },
   uploadDo(el){ confirmUpload(el.dataset.m); },
   upTake(el){ const sh = S.sheet; if (!sh || sh.type !== 'upload') return; const v = el.dataset.v; (sh.edits = sh.edits || {})[el.dataset.h] = /^p$/i.test(v) ? 'P' : Number(v); renderSheet(); },
+  upMarker(el){ const sh = S.sheet; if (!sh || sh.type !== 'upload') return; sh.mRes = el.dataset.v || null; renderSheet(); },
+  upSig(el){ const sh = S.sheet; if (!sh || sh.type !== 'upload') return; sh.sigRes = !!el.dataset.v; renderSheet(); },
   upUndo(){ const sh = S.sheet; if (!sh) return; sh.edits = {}; renderSheet(); },
   zoomPhoto(el){ const im = el.querySelector('img'); if (im) openZoom(im.src); },
   retryUpload(){ const sh = S.sheet; if (!sh || sh.type !== 'send') return; sh.upErr = false; sh.phase = 'uploading'; renderSheet(); uploadOwn(sh); },
