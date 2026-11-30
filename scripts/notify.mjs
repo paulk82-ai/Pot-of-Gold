@@ -2,7 +2,7 @@
 // Run by .github/workflows/reminders.yml (GitHub Actions) a few times each evening; it works out the Irish time itself:
 //   7pm (eve):   "Round N opens tomorrow", to everyone with reminders on. Golfers whose entry isn't paid are told
 //                it's due by midnight (the payment deadline is the night before each round).
-//   9pm (nudge): "Your card isn't finished", to anyone who started a card today that isn't complete, signed and sent.
+//   9pm (nudge): "Your card isn't finished", to anyone who started a card today that isn't complete, signed and photo uploaded.
 // Each is sent once a day (pushLog/{date}_{kind} records it). Golfers turn reminders on in the app (Me page); their
 // phone tokens and choices are in push/{uid}. Needs the FIREBASE_SERVICE_ACCOUNT secret (a Firebase service account key).
 // MODE=test sends a test message to the organisers only.
@@ -76,8 +76,8 @@ for (const cs of compsSnap.docs) {
       const marked = !!((k.signed === true || k.approved === true) && String(k.marker || '').trim());
       const sent = !photoReq || !!(k.photoAt || k.photoOk);
       if (filled >= holes && marked && sent) return;
-      const what = filled < holes ? `${filled} of ${holes} holes are in` : !marked ? "Your marker isn't added or ticked yet" : "The photo of your card hasn't been sent yet";
-      out.push({ gid: k.golferId, title: `Your round ${r.n} card isn't finished`, body: `${what}. Finish it and send it to the organiser before midnight, or it won't count.`, tag: `nudge-${cs.id}-${r.n}` }); });
+      const what = filled < holes ? `${filled} of ${holes} holes are in` : !marked ? "Your marker isn't added or ticked yet" : "There's no photo of your card yet";
+      out.push({ gid: k.golferId, title: `Your round ${r.n} card isn't finished`, body: `${what}. Finish it and upload a photo of your card in the app before midnight, or it won't count.`, tag: `nudge-${cs.id}-${r.n}` }); });
   }
 }
 

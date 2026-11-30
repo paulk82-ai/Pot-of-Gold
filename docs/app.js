@@ -307,7 +307,7 @@ function cardStatus(sc){ const c = sc.card; const late = cardLocked(c) || roundS
   if (!sc.filled) return late ? 'Missed: nothing entered by midnight' : `Started ${whenText(c.startedAt)}`;
   if (!sc.complete) return (late ? 'Missed: ' : '') + 'Thru ' + sc.filled; if (sc.nr) return 'NR';
   if (!sc.marked) return late ? 'Missed: not signed by midnight' : 'Not signed';
-  if (!sc.photoOk) return late ? 'Missed: not sent to the organiser by midnight' : 'Not sent to the organiser yet'; return ''; }
+  if (!sc.photoOk) return late ? 'Missed: no photo of the card by midnight' : 'No photo of the card yet'; return ''; }
 function cardValueText(sc){
   const c = sc.rc;
   if (c.format === 'medal') return String(sc.runNett);
@@ -892,7 +892,7 @@ function nextStep(c){
   if (cardLocked(card) || roundShut(card)) return sc.valid || cardCounts(c.id, open.n, me) ? mk(6, `Round ${open.n} done`, 'Your card counts. Well played!', '', 'done') : mk(6, `Round ${open.n} is closed`, "Your card wasn't finished in time, so this round doesn't count. Your best rounds still count.", '', 'missed');
   if (!sc.complete) return mk(3, 'Enter your scores', sc.filled ? `${sc.filled} of ${sc.rc.holes.length} holes in. Carry on from where you left off.` : `Type in your score for each hole, by ${deadlineText(card) || 'midnight'}.`, `<button class="btn primary block big" data-act="nextScores" ${at}>${sc.filled ? 'Carry on entering' : 'Enter my scores'}</button>`);
   if (!sc.marked) return mk(4, 'Add your marker', "Type your marker's name and tick that they've signed your card.", `<button class="btn primary block big" data-act="openCard" ${at}>Add my marker</button>`);
-  if (!sc.photoOk) return mk(5, 'Send your card to the organiser', 'Take a photo of your signed card and share it on WhatsApp. It only counts once it\'s sent.', `<button class="btn primary block big" data-act="sendCard" ${at}>${ICONS.share}Send my card</button>`);
+  if (!sc.photoOk) return mk(5, 'Upload a photo of your card', 'Take a photo of your signed card and upload it here. The organiser checks it against your scores. It only counts once it\'s uploaded.', `<button class="btn primary block big" data-act="sendCard" ${at}>${ICONS.camera}Upload my card</button>`);
   return mk(6, `All done for round ${open.n}`, 'Your card counts. Well played!', '', 'done');
 }
 function nextStepHtml(c){
@@ -944,9 +944,9 @@ function myRoundHtml(c, open, only){
     if (late) h += `<button class="btn block" data-act="openCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">View my card</button>`;
     else if (ns) { if (sc.filled) h += `<button class="btn block" data-act="openCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">Open my card</button>`; }
     else {
-      if (needPhoto) h += `<button class="btn primary block big" data-act="sendCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">${ICONS.share}Send my card to the organiser</button>`;
+      if (needPhoto) h += `<button class="btn primary block big" data-act="sendCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">${ICONS.camera}Upload a photo of my card</button>`;
       h += `<button class="btn ${needPhoto ? '' : 'primary'} block big" style="margin-top:8px" data-act="openCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">${sc.filled ? 'Open my card' : 'Enter my scores'}</button>`;
-      if (!done) h += `<p class="hint">Get your card signed by your marker, then enter your scores by ${esc(deadlineText(card) || 'midnight')}. Add the marker's name, tick that it's signed${photoRequired(card) ? ', and send a photo of the card to the organiser on WhatsApp' : ''}.</p>`;
+      if (!done) h += `<p class="hint">Get your card signed by your marker, then enter your scores by ${esc(deadlineText(card) || 'midnight')}. Add the marker's name, tick that it's signed${photoRequired(card) ? ', and upload a photo of the card' : ''}.</p>`;
     }
   } else if (!only) {
     h += `<div class="mycard warn"><span class="label">${label}</span><b>Not started</b></div>`;
@@ -1046,7 +1046,7 @@ function todoHtml(open){
   if (twosOn()) twosLedger().filter(x => twosCloseDue(x) && !roundCloseDue(x.c, x.r)).forEach(x => items.push(`<li><span class="grp-main"><b>Close the 2's for round ${x.r.n}</b><small>${esc(x.c.name)} · ${esc(twosResult(x))}</small></span><button class="btn small primary" data-act="twosOpen" data-cid="${esc(x.c.id)}" data-round="${x.r.n}">Close</button></li>`));
   if (twosOn()) twosLedger().filter(x => x.toConfirm > 0 && x.state !== 'played').forEach(x => items.push(`<li><span class="grp-main"><b>${x.toConfirm} 2's payment${x.toConfirm === 1 ? '' : 's'} to confirm</b><small>${esc(x.c.name)} · round ${x.r.n} · check Revolut, then tick them off</small></span><button class="btn small primary" data-act="twosOpen" data-cid="${esc(x.c.id)}" data-round="${x.r.n}">Confirm</button></li>`));
   const tc = cardsToCheck().filter(x => x.sent).length;
-  if (tc) items.push(`<li><span class="grp-main"><b>${tc} card${tc === 1 ? '' : 's'} to check</b><small>Sent on WhatsApp · upload ${tc === 1 ? 'it' : 'them'} to check against what was entered</small></span><button class="btn small primary" data-act="tab" data-v="admin">Check</button></li>`);
+  if (tc) items.push(`<li><span class="grp-main"><b>${tc} card${tc === 1 ? '' : 's'} to check</b><small>Photo${tc === 1 ? '' : 's'} in · check ${tc === 1 ? 'it' : 'them'} against what was entered</small></span><button class="btn small primary" data-act="tab" data-v="admin">Check</button></li>`);
   const cur = currentComp();
   if (cur) { const L = chaseLists(cur); const a = L.notEntered.length, b = L.unpaid.length;
     if (a || b) items.push(`<li><span class="grp-main"><b>${[a ? `${a} not entered` : '', b ? `${b} not paid` : ''].filter(Boolean).join(' · ')}</b><small>${esc(cur.name)} · send the group a reminder</small></span><button class="btn small primary" data-act="remindAll" data-id="${esc(cur.id)}">${ICONS.share}Remind</button></li>`); }
@@ -1110,7 +1110,7 @@ function entriesHtml(c, lb){
     if (o) h += `<button class="btn block" style="margin-top:8px" data-act="roundClose" data-cid="${esc(c.id)}" data-round="${o.n}">Close round ${o.n}</button>`;
     shut.forEach(r => { h += `<p class="hint" style="margin:8px 0 0">Round ${r.n} was closed ${esc(whenText(r.closedAt))}. <button class="textbtn" data-act="roundReopen" data-cid="${esc(c.id)}" data-round="${r.n}">Reopen round ${r.n}</button></p>`; }); }
   if (!all.length) return h + `<div class="empty" style="margin-top:12px"><p class="hint">No entries yet.</p></div>`;
-  h += `<p class="hint entry-hint">Tap a golfer to see their cards. A * means the card isn't ticked as signed by a marker yet${photoRule() ? " or hasn't been sent to the organiser" : ''}, so it doesn't count. Scores in dashed boxes are dropped rounds.</p>`;
+  h += `<p class="hint entry-hint">Tap a golfer to see their cards. A * means the card isn't ticked as signed by a marker yet${photoRule() ? " or has no photo of the card yet" : ''}, so it doesn't count. Scores in dashed boxes are dropped rounds.</p>`;
   h += '<ul class="list">' + all.map(r => {
     const e = r.entry; const ps = payState(e); const own = r.gid === S.myGid;
     const label = ps === 'paid' ? (A ? METHODS[e.method] || 'Paid' : 'Paid') : ps === 'claimed' ? (A ? 'Check' : 'Checking') : 'Unpaid';
@@ -1214,7 +1214,7 @@ function viewCard(){
   if (cardStarted(sc.card)) mk += `<small class="timing">Started ${esc(whenText(sc.card.startedAt))} · ${cardLocked(sc.card) ? 'locked at midnight' : 'enter by ' + esc(deadlineText(sc.card))}</small>`;
   h += mk + '</div>';
   if (mine && !fin && canStart(cid, round)) h += `<div class="startbox"><p><b>Start your round before you tee off.</b> You get one go at this round. ${signRule('Enter it')} by midnight that day, or it doesn't count.</p><button class="btn primary block big" data-act="startRound" data-cid="${esc(cid)}" data-round="${round}">Start my round</button></div>`;
-  else if (mine && W && !sc.valid) h += `<p class="hint" style="margin:-4px 0 12px">Your card counts once all ${rc.holes.length} holes are in, it's ticked as signed${photoRequired(sc.card) ? " and you've sent it to the organiser" : ''}, by ${esc(deadlineText(sc.card))}.</p>`;
+  else if (mine && W && !sc.valid) h += `<p class="hint" style="margin:-4px 0 12px">Your card counts once all ${rc.holes.length} holes are in, it's ticked as signed${photoRequired(sc.card) ? " and you've uploaded a photo of it" : ''}, by ${esc(deadlineText(sc.card))}.</p>`;
   else if (!W && !fin && !S.isAdmin && mine) h += `<p class="hint" style="margin:-4px 0 12px">${cardLocked(sc.card) ? (sc.valid ? 'Locked at midnight. This card counts.' : "Locked at midnight. It wasn't entered and signed in time, so it doesn't count.") : !entryOf(cid, S.myGid) ? 'Enter this month to add your card.' : 'This round is closed. Cards can only be entered on the round\'s days.'}</p>`;
   if ((S.isAdmin || gid === S.myGid) && sc.card) { watchPhoto(cid, round, gid); h += photoBlockHtml(sc, cid, round, gid, W); }
   const chk = (S.isAdmin || gid === S.myGid) ? cardCheck(sc) : null;
@@ -1602,7 +1602,7 @@ function viewAdmin(){
       <p class="hint">For card payments from people without Revolut, turn on Revtag discoverability in your Revolut app's privacy settings. Revolut also limits how much you can receive by card through your link each week (the limit is shown in your Revolut app). Payments from other Revolut users have no limit.</p></div></section>
     <section data-tab="money"><div class="sec-head"><h2>Prize money</h2></div><div class="panel"><div class="grid2"><label class="field"><span>Winner %</span>${n('s-p1', k.prize[0] != null ? k.prize[0] : 60)}</label><label class="field"><span>Runner-up %</span>${n('s-p2', k.prize[1] != null ? k.prize[1] : 40)}</label></div>
       <p class="hint">${kittyPct > 0 ? `The other ${kittyPct}% of each pot stays in the kitty.` : kittyPct < 0 ? 'These add up to more than 100%.' : 'The whole pot goes to the top two.'}</p></div></section>
-    <section data-tab="rules"><div class="sec-head"><h2>Cards</h2></div><div class="panel"><label class="check" style="margin:0"><input type="checkbox" id="s-photoReq" ${k.photoRequired !== false ? 'checked' : ''}><span><b>Golfers must send you their card</b><small>A golfer's card only counts once they've tapped Send my card to the organiser (a photo of the signed card on WhatsApp), by midnight. Cards you enter or upload yourself don't need it.</small></span></label></div></section>
+    <section data-tab="rules"><div class="sec-head"><h2>Cards</h2></div><div class="panel"><label class="check" style="margin:0"><input type="checkbox" id="s-photoReq" ${k.photoRequired !== false ? 'checked' : ''}><span><b>Golfers must upload a photo of their card</b><small>A golfer's card only counts once they've uploaded a photo of the signed card in the app, by midnight. Cards you enter or upload yourself don't need it.</small></span></label></div></section>
     <section data-tab="money"><div class="sec-head"><h2>2's club</h2></div><div class="panel"><label class="check" style="margin-bottom:10px"><input type="checkbox" id="s-twosOn" ${k.twosOn ? 'checked' : ''}><span><b>Run the 2's club</b><small>Golfers join and pay each round before they tee off, from Home or when they tap Start my round.</small></span></label>
       <div class="grid2"><label class="field"><span>Cost a round (€)</span>${n('s-twosFee', k.twosFee, 'min="1" step="1"')}</label></div>
       <p class="hint">Paid on Revolut before teeing off, and only paid golfers are in. A gross 2 on any hole wins, each 2 is a share of the pot, and a hole-in-one takes the whole pot. Shares are rounded down to the euro, with the leftover kept in the pot. With no 2s the pot rolls over to the next round.</p></div></section>
@@ -1708,7 +1708,7 @@ function sheetStarted(){
   const sh = S.sheet; const c = D.comps[sh.cid]; if (!c) return null; const n = sh.round; const card = cardOf(c.id, n, S.myGid); if (!card) return null;
   const tw = twosOf(c.id, n, S.myGid); const ps = twosPayState(tw);
   if (sh.phase === 'step3') return `<span class="eyebrow step-eb">Step 3</span><h3>By midnight tonight</h3><p class="sub">${esc(c.name)} · Round ${n}</p>
-    <ol class="steps3"><li><b>Enter your scores</b><span>Tap Enter my scores and type them in, hole by hole.</span></li><li><b>Add your marker</b><span>Type your marker's name and tick <b>My marker has signed my card</b>.</span></li>${photoRequired(card) ? `<li><b>Send your card to the organiser</b><span>Tap <b>Send my card to the organiser</b>, take a photo of the signed card and send it on WhatsApp.</span></li>` : ''}</ol>
+    <ol class="steps3"><li><b>Enter your scores</b><span>Tap Enter my scores and type them in, hole by hole.</span></li><li><b>Add your marker</b><span>Type your marker's name and tick <b>My marker has signed my card</b>.</span></li>${photoRequired(card) ? `<li><b>Upload a photo of your card</b><span>Tap <b>Upload a photo of my card</b> and take a photo of the signed card. The organiser checks it against your scores.</span></li>` : ''}</ol>
     <p class="notebox">Your card only counts once ${photoRequired(card) ? "it's entered, signed and sent" : "it's entered and signed"}, by ${esc(deadlineText(card) || 'midnight')}.</p>
     <button class="btn primary block big" data-act="startedGo">Enter my scores</button><button class="textbtn" style="display:block;margin:10px auto 0" data-act="closeSheet">Later</button>`;
   return `<div class="started-ok" aria-hidden="true">✓</div><h3 class="started-h">You're signed in for round ${n}</h3><p class="sub" style="text-align:center">${esc(c.name)} · started ${esc(whenText(card.startedAt))}</p>
@@ -1944,7 +1944,7 @@ function parseJSON(text){ try { return JSON.parse(text); } catch (_) {} const m 
 function pickScanPhoto(ctx){ SCAN_PENDING = ctx; openSheet({type:'pickSrc', kind:'scan'}); }
 function sheetPickSrc(){
   const k = S.sheet.kind; const scan = k === 'scan'; const up = k === 'upload';
-  return `<h3>${scan ? 'Scan a card' : up ? (S.sheet.test ? 'Test a card' : 'Upload card') : 'Send your card'}</h3><p class="sub">${scan ? 'Lay the card flat in good light, with every score in the picture.' : up ? `${esc(gName(S.sheet.gid))}'s card. Choose the photo they sent you (save it from WhatsApp first), or take one.` : 'Take a photo of your signed card, flat and in good light, with every score in the picture.'}</p>
+  return `<h3>${scan ? 'Scan a card' : up ? (S.sheet.test ? 'Test a card' : 'Upload card') : 'Upload your card'}</h3><p class="sub">${scan ? 'Lay the card flat in good light, with every score in the picture.' : up ? `${esc(gName(S.sheet.gid))}'s card. Choose the photo they sent you (save it from WhatsApp first), or take one.` : 'Take a photo of your signed card, flat and in good light, with every score in the picture.'}</p>
     <div class="srcpick"><button class="btn primary" data-act="pickSrc" data-src="cam">${ICONS.camera || ''}Take a photo</button><button class="btn" data-act="pickSrc" data-src="lib">${ICONS.image || ''}Choose from gallery</button></div>`;
 }
 function startScan(files){
@@ -2100,7 +2100,7 @@ function authErr(e){
 const PHOTO_FROM = Date.parse('2026-11-08T09:00:00Z');
 function photoRequired(card){ const k = cfg(); if (k.photoRequired === false || !card || !cardStarted(card)) return false; return msOf(card.startedAt) >= (Number(k.photoFrom) || PHOTO_FROM); }
 function photoRule(){ return cfg().photoRequired !== false; }
-function signRule(first){ return photoRule() ? `${first}, tick it as signed and send a photo of the card to the organiser` : `${first} and tick it as signed`; }
+function signRule(first){ return photoRule() ? `${first}, tick it as signed and upload a photo of the card` : `${first} and tick it as signed`; }
 function photoOk(card){ return !photoRequired(card) || !!(card && (card.photoAt || card.photoOk)); }
 function photoPath(cid, round, gid){ return `comps/${cid}/photos/${round}_${gid}`; }
 const PHOTO_W = {};
@@ -2147,19 +2147,20 @@ function photoBlockHtml(sc, cid, round, gid, W){
   const card = sc.card; if (!card) return ''; const fin = D.comps[cid] && D.comps[cid].status === 'final';
   const photo = D.photos[photoPath(cid, round, gid)]; const need = photoRequired(card); const mineW = W && gid === S.myGid && !S.isAdmin; const admin = S.isAdmin && !fin;
   const at = `data-cid="${esc(cid)}" data-round="${round}" data-gid="${esc(gid)}"`;
-  const sendBtn = (label, cls) => `<button class="btn ${cls}" data-act="sendCard" ${at}>${ICONS.share}${label}</button>`;
+  const sendBtn = (label, cls) => `<button class="btn ${cls}" data-act="sendCard" ${at}>${ICONS.camera}${label}</button>`;
+  const chkBtn = `<button class="btn small primary" data-act="checkStored" ${at}>Check it</button>`;
   const upBtn = (label, cls) => `<button class="btn ${cls || 'small'}" data-act="uploadCard" ${at}>${ICONS.camera}${label}</button>`;
   const chk = checkedBy(card);
-  if (photo && photo.img) return `<div class="cardphoto ok"><button class="cp-thumb" data-act="photoView" aria-label="View the photo of the card"><img src="${esc(photo.img)}" alt="Photo of the signed card"></button><div class="cp-text"><b>${chk ? 'Checked against the card' : 'Photo of the card'}</b><small>${esc(chk ? 'By the organiser · ' + whenText(card.scanned.at) : whenText(photo.at))}</small>${admin ? upBtn(chk ? 'Upload again' : 'Upload and check') : ''}</div></div>`;
-  if (card.photoAt) return `<div class="cardphoto ok"><div class="cp-text"><b>Sent to the organiser</b><small>${esc(whenText(card.photoAt))}${S.isAdmin ? (chk ? ' · checked' : ' · not checked yet') : ''}</small>${mineW ? sendBtn('Send again', 'small') : admin ? upBtn('Upload card', 'small primary') : ''}</div></div>`;
+  if (photo && photo.img) return `<div class="cardphoto ok"><button class="cp-thumb" data-act="photoView" aria-label="View the photo of the card"><img src="${esc(photo.img)}" alt="Photo of the signed card"></button><div class="cp-text"><b>${chk ? 'Checked against the card' : 'Photo of the card'}</b><small>${esc(chk ? 'By the organiser · ' + whenText(card.scanned.at) : 'Uploaded ' + whenText(photo.at) + (S.isAdmin ? ' · not checked yet' : ''))}</small>${admin ? `<div class="cp-btns">${chk ? '' : chkBtn}${upBtn(chk ? 'Upload again' : 'Upload a different photo')}</div>` : mineW && !chk ? sendBtn('Upload again', 'small') : ''}</div></div>`;
+  if (card.photoAt) return `<div class="cardphoto ok"><div class="cp-text"><b>Sent to the organiser</b><small>${esc(whenText(card.photoAt))}${S.isAdmin ? (chk ? ' · checked' : ' · not checked yet') : ''}</small>${mineW ? sendBtn('Upload a photo', 'small') : admin && !chk ? `<div class="cp-btns">${chkBtn}${upBtn('Upload card')}</div>` : admin ? upBtn('Upload again') : ''}</div></div>`;
   if (card.photoOk) return `<div class="cardphoto ok"><div class="cp-text"><b>Counts without being sent</b><small>The organiser okayed this card.</small>${admin ? upBtn('Upload card') : ''}</div></div>`;
-  if (!need) return mineW ? `<div class="cardphoto"><div class="cp-text"><b>Send your card to the organiser</b><small>A photo of the signed card, on WhatsApp.</small>${sendBtn('Send my card', 'small')}</div></div>` : admin ? `<div class="cardphoto"><div class="cp-text"><b>Photo of the card</b><small>None yet.</small>${upBtn('Upload card')}</div></div>` : '';
-  if (mineW) return `<div class="cardphoto need"><div class="cp-text"><b>Send your card to the organiser</b><small>Take a photo of your signed card and send it on WhatsApp. Your card counts once it's sent.</small></div>${sendBtn('Send my card to the organiser', 'primary block')}</div>`;
-  return `<div class="cardphoto need"><div class="cp-text"><b>Not sent to the organiser yet</b><small>${cardLocked(card) ? "It wasn't sent by midnight, so this card doesn't count." : roundShut(card) ? "The round was closed before it was sent, so it doesn't count." : "The card won't count until it's sent."}</small>${admin ? `<div class="cp-btns">${upBtn('Upload card')}<button class="btn small" data-act="photoWaive">Count it anyway</button></div>` : ''}</div></div>`;
+  if (!need) return mineW ? `<div class="cardphoto"><div class="cp-text"><b>Upload a photo of your card</b><small>The organiser checks it against your scores.</small>${sendBtn('Upload my card', 'small')}</div></div>` : admin ? `<div class="cardphoto"><div class="cp-text"><b>Photo of the card</b><small>None yet.</small>${upBtn('Upload card')}</div></div>` : '';
+  if (mineW) return `<div class="cardphoto need"><div class="cp-text"><b>Upload a photo of your card</b><small>Take a photo of your signed card and upload it here. The organiser checks it against your scores, and your card counts once it's uploaded.</small></div>${sendBtn('Upload a photo of my card', 'primary block')}</div>`;
+  return `<div class="cardphoto need"><div class="cp-text"><b>No photo of the card yet</b><small>${cardLocked(card) ? "No photo by midnight, so this card doesn't count unless you upload it or count it anyway." : roundShut(card) ? "The round was closed before a photo was added, so it doesn't count yet." : "The card won't count until a photo is uploaded."}</small>${admin ? `<div class="cp-btns">${upBtn('Upload card')}<button class="btn small" data-act="photoWaive">Count it anyway</button></div>` : ''}</div></div>`;
 }
 
 /* ---------- Sending the card, and the organiser's Upload card ----------
-   Golfers type their scores in, tick signed, then send a photo of the card to the organiser on WhatsApp (the phone's
+   Golfers type their scores in, tick signed, then upload a photo of the card (saved with the card; WhatsApp is the fallback) (the phone's
    share menu). Sending is recorded on the card (photoAt, with an empty photo record), and the card counts from then.
    The organiser saves the photo from WhatsApp and uploads it: the scanner reads the strokes, the app works out the
    points with the app's handicap (any handicap or points written on the card are ignored), and flags each hole that
@@ -2189,12 +2190,21 @@ async function markSent(ctx){
   const cp = `comps/${cid}/cards/${round}_${gid}`; const data = Object.assign(cardBase(cid, round, gid), {photoAt: Date.now(), updatedAt: Date.now(), updatedBy: S.user.uid});
   if (!(await put(cp, data))) return false; localSet(cp, data); notifyIfDone(cid, round, gid, before); render(); return true;
 }
+// The golfer's photo goes straight into the app, saved with their card. If that fails (no signal, say), they can
+// still share it to the organiser on WhatsApp, and the organiser uploads it.
+async function uploadOwn(sh){
+  const {cid, round, gid} = sh.ctx; const ok = await saveCardPhoto(cid, round, gid, sh.file, true);
+  if (S.sheet !== sh) return; if (ok) { sh.phase = 'sent'; renderSheet(); return; }
+  sh.upErr = true; sh.phase = 'preparing'; renderSheet(); prepareShare(sh);
+}
 function sheetSend(){
   const sh = S.sheet; const c = D.comps[sh.ctx.cid]; if (!c) return null; const {round, gid} = sh.ctx;
-  let h = `<h3>Send your card</h3><p class="sub">${esc(c.name)} · Round ${round}</p>`;
+  let h = `<h3>${sh.upErr ? 'Send your card' : 'Upload your card'}</h3><p class="sub">${esc(c.name)} · Round ${round}</p>`;
   if (sh.thumbs && sh.thumbs.length) h += `<div class="thumbs">${sh.thumbs.map(u => `<img src="${esc(u)}" alt="Photo of your card">`).join('')}</div>`;
   if (sh.phase === 'sent') { const sc = scoreCard(c, round, gid); const ok = cardCounts(c.id, round, gid);
-    return h + `<p class="notebox"><b>Sent to the organiser.</b> ${ok ? 'Your card counts now.' : !sc.complete ? 'Finish entering your scores so it counts.' : !sc.marked ? "Add your marker's name and tick that it's signed so it counts." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
+    return h + `<p class="notebox"><b>${sh.upErr ? 'Sent to the organiser.' : "Uploaded. The organiser will check it against your scores."}</b> ${ok ? 'Your card counts now.' : !sc.complete ? 'Finish entering your scores so it counts.' : !sc.marked ? "Add your marker's name and tick that it's signed so it counts." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
+  if (sh.phase === 'uploading') return h + `<div class="reading"><span class="pulse"></span><p><b>Uploading the photo…</b></p></div>`;
+  if (sh.upErr) h += `<p class="errbox">The photo couldn't be uploaded. Send it to the organiser on WhatsApp instead.</p>`;
   if (sh.phase === 'preparing') return h + `<div class="reading"><span class="pulse"></span><p><b>Getting the photo ready…</b></p></div>`;
   if (sh.phase === 'manual') { if (!sh.saveUrl) { try { sh.saveUrl = URL.createObjectURL(sh.shareFile || sh.file); (sh.thumbs = sh.thumbs || []); } catch (_) {} }
     return h + `<p class="errbox">Your phone's share menu didn't open.</p><p class="hint" style="margin:-4px 0 12px">Save the photo to your phone, open WhatsApp and send it to the organiser. Then come back and tap I've sent it.${sh.shareErr ? ` (${esc(sh.shareErr)})` : ''}</p>
@@ -2298,7 +2308,7 @@ function sheetUpload(){
   if (B && sh.phase === 'bulkreading') return `<h3>Upload cards</h3><p class="sub">${esc(c.name)} · Round ${round}</p><div class="reading"><span class="pulse"></span><p><b>Reading photo ${Math.min(B.read + 1, B.files.length)} of ${B.files.length}…</b> About 10 to 30 seconds each. You can check each card as soon as they're all read.${sh.attempt ? ' Using the backup scanner.' : ''} <span id="scanSecs" style="opacity:.6"></span></p></div><button class="btn block" data-act="stopScan">Stop</button>`;
   if (B && sh.phase === 'bulkdone') { const fix = B.items.filter(x => x.result === 'fix');
     return `<h3>All cards done</h3><p class="sub">${esc(c.name)} · Round ${round}</p><p class="notebox ok"><b>${B.done} card${B.done === 1 ? '' : 's'} checked</b>${B.skipped ? `, ${B.skipped} skipped` : ''} from ${B.files.length} photo${B.files.length === 1 ? '' : 's'}.</p>${fix.length ? `<p class="hint">Photo saved, scores to fix:</p>${fix.map(x => `<button class="btn block" style="margin-top:6px" data-act="openCard" data-cid="${esc(c.id)}" data-round="${round}" data-gid="${esc(x.gid)}">Fix ${esc(gName(x.gid))}'s card</button>`).join('')}` : ''}<button class="btn primary block" style="margin-top:12px" data-act="closeSheet">Done</button>`; }
-  let h = `<h3>${test ? 'Test a card' : B ? 'Upload cards' : 'Upload card'}</h3><p class="sub">${gid ? esc(gName(gid)) + ' · ' : ''}${esc(c.name)} · Round ${round}</p>`;
+  let h = `<h3>${test ? 'Test a card' : B ? 'Upload cards' : sh.stored ? 'Check card' : 'Upload card'}</h3><p class="sub">${gid ? esc(gName(gid)) + ' · ' : ''}${esc(c.name)} · Round ${round}</p>`;
   if (B) h += `<div class="bulkbar"><span>Card ${B.i + 1} of ${B.items.length}</span><button class="textbtn" data-act="bulkSkip">Skip this one</button></div>`;
   if (B && sh.phase === 'who') { const it = B.items[B.i]; const gs = sortedGolfers();
     return h + (sh.thumbs && sh.thumbs.length ? `<img class="photo-full" style="margin-bottom:12px" src="${esc(sh.thumbs[0])}" alt="Photo of the card">` : '') + `<p class="${it.err ? 'errbox' : 'hint'}">${it.err ? esc(it.err) + ' ' : ''}${it.f && it.f.name ? `The name on the card reads <b>${esc(it.f.name)}</b>, which isn't on the golfer list. ` : ''}Whose card is this?</p><label class="field"><span>Golfer</span><select id="bulk-g">${gs.map(x => `<option value="${esc(x.id)}">${esc(x.name)}</option>`).join('')}</select></label><button class="btn primary block" data-act="bulkWho">That's them</button>`; }
@@ -2309,7 +2319,7 @@ function sheetUpload(){
   if (sh.phase === 'reading') return h + readingHtml(sh);
   if (sh.phase === 'saving') return h + `<div class="reading"><span class="pulse"></span><p><b>Saving…</b></p></div>`;
   if (sh.phase === 'done') { const sc = scoreCard(c, round, gid); const ok = cardCounts(c.id, round, gid);
-    return h + `<p class="notebox"><b>${sh.mode === 'fix' ? 'Photo saved.' : 'Checked, and the photo is saved with the card.'}</b> ${ok ? `${esc(fn)}'s card counts.` : !sc.complete ? "The card isn't complete yet, so it doesn't count." : !sc.marked ? "It isn't ticked as signed, so it doesn't count yet. Open the card to add the marker and tick it." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
+    return h + `<p class="notebox"><b>${sh.mode === 'fix' ? 'Photo saved.' : sh.stored ? 'Checked.' : 'Checked, and the photo is saved with the card.'}</b> ${ok ? `${esc(fn)}'s card counts.` : !sc.complete ? "The card isn't complete yet, so it doesn't count." : !sc.marked ? "It isn't ticked as signed, so it doesn't count yet. Open the card to add the marker and tick it." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
   const enteredTable = sc => `<table class="uptable"><thead><tr><th>Hole</th><th>Par</th><th>Entered</th><th>Pts</th></tr></thead><tbody>${sc.rows.map(r => `<tr><td>${r.h}</td><td>${r.par}</td><td>${r.g === undefined ? '–' : esc(String(r.g))}</td><td>${r.pts == null ? '–' : r.pts}</td></tr>`).join('')}</tbody></table>`;
   if (sh.phase === 'manual') { const sc = scoreCard(c, round, gid);
     h += `<p class="errbox">${esc(sh.err || '')} Check the photo against what ${esc(fn)} entered.</p>${sh.errDetail ? `<p class="hint" style="margin:-4px 0 12px;word-break:break-word">Details: ${esc(sh.errDetail)}</p>` : ''}`;
@@ -2337,11 +2347,17 @@ function sheetUpload(){
     : `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="uploadDo" data-m="check">Keep what ${esc(fn)} entered</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Use the card's scores</button></div><p class="hint" style="margin-top:8px">Pts shows the card's points on holes that differ.</p>`;
   return h + `<button class="textbtn" style="margin-top:8px" data-act="uploadDo" data-m="fix">Save the photo and fix the card myself</button>`;
 }
+function dataUrlFile(url, name){ const [head, b64] = String(url).split(','); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
+  const f = new File([u8], name, {type: (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg', lastModified: Date.now()}); f._mem = true; return f; }
+// The saved photo of a card, fetched once (the organiser may not have it loaded yet).
+function loadPhoto(p){ if (D.photos[p] && D.photos[p].img) return Promise.resolve(D.photos[p]);
+  return new Promise(res => { let done = false, un = null; const fin = v => { if (done) return; done = true; try { un && un(); } catch (_) {} res(v); };
+    try { un = be.watch(p, d => { const v = d ? d.data : null; if (v) D.photos[p] = v; fin(v); }, () => fin(null)); } catch (_) { fin(null); } setTimeout(() => fin(D.photos[p] || null), 8000); }); }
 async function confirmUpload(mode){
   const sh = S.sheet; if (!sh || sh.type !== 'upload' || !S.isAdmin || sh.ctx.test) return; const {cid, round, gid} = sh.ctx; const back = sh.phase;
   const f = sh.found && sh.pick != null ? sh.found[sh.pick] : null;
   sh.phase = 'saving'; renderSheet();
-  if (!(await saveCardPhoto(cid, round, gid, sh.file, true))) { sh.phase = back; renderSheet(); return; }
+  if (!sh.stored && !(await saveCardPhoto(cid, round, gid, sh.file, true))) { sh.phase = back; renderSheet(); return; }
   if (mode !== 'fix') {
     const rh = rcfg(D.comps[cid], round).holes; const fromCard = {}; if (f) rh.forEach(h => { if (f.scores[h] !== undefined) fromCard[h] = f.scores[h]; });
     const base = cardBase(cid, round, gid); const scores = mode === 'useCard' && f ? Object.assign({}, base.scores, fromCard) : base.scores;
@@ -2351,7 +2367,7 @@ async function confirmUpload(mode){
   }
   if (sh.bulk) { const it = sh.bulk.items[sh.bulk.i]; it.result = mode === 'fix' ? 'fix' : 'done'; sh.bulk.done++; render(); bulkGo(sh, sh.bulk.i + 1); return; }
   sh.mode = mode; sh.phase = 'done'; render(); if (S.sheet === sh) renderSheet();
-  if (mode === 'fix') { closeSheetQuiet(); S.card = {cid, round, gid}; S.cardEdit = false; top(); render(); toast('Photo saved. Fix the scores, then upload it again to mark it checked.'); }
+  if (mode === 'fix') { closeSheetQuiet(); S.card = {cid, round, gid}; S.cardEdit = false; top(); render(); toast(sh.stored ? 'Fix the scores, then tap Check it again to mark it checked.' : 'Photo saved. Fix the scores, then upload it again to mark it checked.'); }
 }
 // Cards waiting for the organiser to check: complete and signed, in open months, not checked since their last change.
 function cardsToCheck(){
@@ -2384,9 +2400,9 @@ function chaseData(){
     g('unfinished', 'Started, not finished', `Round ${open.n} · card not complete or not ticked signed`, scs.filter(x => !x.complete || !x.marked).map(x => x.golfer).sort(byName),
       p => `Hi ${firstName(p.name)}, your round ${open.n} card in the Pot of Gold app isn't finished yet. Enter your scores, add your marker and tick it signed, then send me the card, all by midnight, or it won't count. ${url}`,
       names => `Pot of Gold round ${open.n}: ${names} – your cards aren't finished yet. Enter your scores, add your marker and send me the card by midnight, or it won't count. ${url}`);
-    g('unsent', 'Signed, not sent', `Round ${open.n} · photo of the card not sent yet`, scs.filter(x => x.complete && x.marked && !x.photoOk).map(x => x.golfer).sort(byName),
-      p => `Hi ${firstName(p.name)}, your round ${open.n} card is in, but I haven't got the photo of it yet. Tap Send my card to the organiser in the app before midnight, or it won't count. Thanks!`,
-      names => `Pot of Gold round ${open.n}: ${names} – I haven't got the photo of your card yet. Tap Send my card to the organiser in the app before midnight, or it won't count.`);
+    g('unsent', 'Signed, no photo', `Round ${open.n} · photo of the card not uploaded yet`, scs.filter(x => x.complete && x.marked && !x.photoOk).map(x => x.golfer).sort(byName),
+      p => `Hi ${firstName(p.name)}, your round ${open.n} card is in, but there's no photo of it yet. Tap Upload a photo of my card in the app before midnight, or it won't count. Thanks!`,
+      names => `Pot of Gold round ${open.n}: ${names} – there's no photo of your card yet. Tap Upload a photo of my card in the app before midnight, or it won't count.`);
     if (twosOn()) g('twos', "2's: not paid", `Round ${open.n} · joined the 2's but the ${euro(twosFee())} isn't paid`, twosFor(c.id, open.n).filter(t => twosPayState(t) === 'unpaid').map(t => D.golfers[t.golferId]).filter(Boolean).sort(byName),
       p => `Hi ${firstName(p.name)}, you're down for the 2's this round but the ${euro(twosFee())} isn't paid yet. Pay ${rev} before you tee off (or within 10 minutes of starting), then tap I've paid in the app, or you're not in.`,
       names => `2's club round ${open.n}: ${names} – your ${euro(twosFee())} isn't paid yet. Pay ${rev} before you tee off and tap I've paid in the app, or you're not in.`);
@@ -2488,9 +2504,9 @@ function testCompHtml(){
 function checkCardsHtml(){
   const list = cardsToCheck(); const cur = currentComp(); const u = sc => unitFor(sc.rc.format) || '';
   let h = `<section><div class="sec-head" style="margin-top:0"><h2>Check cards</h2></div><div class="panel">`;
-  h += `<p class="hint" style="margin-top:0">When a golfer sends you their card on WhatsApp, save the photo to your phone, then tap Upload card. The app reads the card and checks it against what they entered, using the handicap in the app.</p>`;
+  h += `<p class="hint" style="margin-top:0">Golfers upload a photo of their card with their scores. Tap <b>Check</b> and the app reads the photo and puts it next to what they entered, using the handicap in the app. If someone sends you their card on WhatsApp instead, save the photo and tap <b>Upload card</b>.</p>`;
   const ready = list.filter(x => cardCounts(x.c.id, x.card.round, x.card.golferId)).length;
-  h += list.length ? `<ul class="grp checklist">${list.map(x => `<li><span class="grp-main"><b>${esc(gName(x.card.golferId))} · R${x.card.round} · ${esc(cardValueText(x.sc))}${u(x.sc) ? ' ' + esc(u(x.sc)) : ''}</b><small>${x.sent ? 'Sent ' + esc(whenText(x.card.photoAt)) : photoRequired(x.card) ? 'Not sent yet' : 'No photo sent'}${x.card.scanned && x.card.scanned.by === 'organiser' ? ' · changed since you checked it' : ''}</small></span><button class="btn small ${x.sent ? 'primary' : ''}" data-act="uploadCard" data-cid="${esc(x.c.id)}" data-round="${x.card.round}" data-gid="${esc(x.card.golferId)}">${ICONS.camera}Upload card</button></li>`).join('')}</ul>${ready ? `<button class="btn block" style="margin-top:10px" data-act="checkAll">✓ Mark ${ready === list.length ? 'all ' : ''}${ready} card${ready === 1 ? '' : 's'} checked</button><p class="hint" style="margin-top:6px">For when you've already checked them against the photos on WhatsApp.${ready < list.length ? " Cards that don't count yet (not sent) stay on the list." : ''}</p>` : ''}` : `<p class="notebox">No cards waiting. Every signed card has been checked.</p>`;
+  h += list.length ? `<ul class="grp checklist">${list.map(x => `<li><span class="grp-main"><b>${esc(gName(x.card.golferId))} · R${x.card.round} · ${esc(cardValueText(x.sc))}${u(x.sc) ? ' ' + esc(u(x.sc)) : ''}</b><small>${x.sent ? 'Photo in ' + esc(whenText(x.card.photoAt)) : photoRequired(x.card) ? 'No photo yet' : 'No photo'}${x.card.scanned && x.card.scanned.by === 'organiser' ? ' · changed since you checked it' : ''}</small></span>${x.sent ? `<button class="btn small primary" data-act="checkStored" data-cid="${esc(x.c.id)}" data-round="${x.card.round}" data-gid="${esc(x.card.golferId)}">Check</button>` : `<button class="btn small" data-act="uploadCard" data-cid="${esc(x.c.id)}" data-round="${x.card.round}" data-gid="${esc(x.card.golferId)}">${ICONS.camera}Upload card</button>`}</li>`).join('')}</ul>${ready ? `<button class="btn block" style="margin-top:10px" data-act="checkAll">✓ Mark ${ready === list.length ? 'all ' : ''}${ready} card${ready === 1 ? '' : 's'} checked</button><p class="hint" style="margin-top:6px">For when you've already checked them against the photos on WhatsApp.${ready < list.length ? " Cards that don't count yet (not sent) stay on the list." : ''}</p>` : ''}` : `<p class="notebox">No cards waiting. Every signed card has been checked.</p>`;
   if (cur) { const rs = compRounds(cur); const gs = sortedGolfers(); const now = currentRound(cur);
     if (rs.length && gs.length) h += `<p class="hint" style="margin-top:14px">Upload a card for anyone else, or test one. A test checks the photo against any round, and nothing is saved.</p><div class="grid2"><label class="field"><span>Golfer</span><select id="up-g">${gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label><label class="field"><span>Round</span><select id="up-r">${rs.map(r => `<option value="${r.n}" ${r.n === now ? 'selected' : ''}>Round ${r.n} · ${esc(shortRange(r))}</option>`).join('')}</select></label></div><div class="entry-tools"><button class="btn" data-act="uploadFor" data-cid="${esc(cur.id)}">${ICONS.camera}Upload a card</button><button class="btn" data-act="testFor" data-cid="${esc(cur.id)}">Test a card</button></div><button class="btn primary block" style="margin-top:8px" data-act="bulkPick" data-cid="${esc(cur.id)}">${ICONS.camera}Upload several cards</button><p class="hint" style="margin-top:6px">Pick all the round's card photos at once. The app reads them, then takes you through each golfer one at a time.</p>`; }
   return h + `</div></section>`;
@@ -2621,7 +2637,7 @@ const ACT = {
     const idx = holes.indexOf(h); if (v !== 'X' && idx < holes.length - 1) S.activeHole = holes[idx+1];
     saveCard(cid, round, gid, scores);
     requestAnimationFrame(() => requestAnimationFrame(() => { const a = document.querySelector('.hole.active'); if (a) a.scrollIntoView({block:'nearest', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth'}); }));
-    if (v !== 'X' && idx === holes.length - 1 && Object.keys(scores).length >= holes.length) { { const cc = cardOf(cid, round, gid); toast(markedOK(cc) ? (photoOk(cc) ? 'Card complete' : 'Card complete. Now send it to the organiser.') : `Card complete. Add the marker's name, tick that it's signed${photoOk(cc) ? '' : ' and send it to the organiser'}.`); } if (gid === S.myGid && !S.isAdmin) { S.cardEdit = false; top(); render(); } }
+    if (v !== 'X' && idx === holes.length - 1 && Object.keys(scores).length >= holes.length) { { const cc = cardOf(cid, round, gid); toast(markedOK(cc) ? (photoOk(cc) ? 'Card complete' : 'Card complete. Now upload a photo of it.') : `Card complete. Add the marker's name, tick that it's signed${photoOk(cc) ? '' : ' and upload a photo of it'}.`); } if (gid === S.myGid && !S.isAdmin) { S.cardEdit = false; top(); render(); } }
   },
   editShots(){ openSheet({type:'shots'}); },
   async checkOk(){ const {cid, round, gid} = S.card || {}; const card = cardOf(cid, round, gid); if (!S.isAdmin || !writtenOf(card)) return;
@@ -2640,6 +2656,11 @@ const ACT = {
     if (!shared) { sh.phase = 'manual'; renderSheet(); return; }
     if (await markSent(sh.ctx)) { sh.phase = 'sent'; if (S.sheet === sh) renderSheet(); } },
   async sentManual(){ const sh = S.sheet; if (!sh || sh.type !== 'send') return; if (await markSent(sh.ctx)) { sh.phase = 'sent'; if (S.sheet === sh) renderSheet(); } },
+  async checkStored(el){ if (!S.isAdmin) return; const ctx = {cid: el.dataset.cid, round: Number(el.dataset.round), gid: el.dataset.gid}; if (!D.comps[ctx.cid] || !D.golfers[ctx.gid]) return;
+    const ph = await loadPhoto(photoPath(ctx.cid, ctx.round, ctx.gid));
+    if (!ph || !ph.img) { toast(`${firstName(gName(ctx.gid))} didn't upload a photo in the app. Choose the one they sent you.`); PHOTO_PENDING = Object.assign(ctx, {mode:'upload'}); openSheet({type:'pickSrc', kind:'upload', gid: ctx.gid}); return; }
+    let file; try { file = dataUrlFile(ph.img, `card-${ctx.round}-${ctx.gid}.jpg`); } catch (e) { toast("Couldn't open that photo."); return; }
+    openSheet({type:'upload', ctx, file, thumbs:[ph.img], phase:'reading', stored:true}); runUpload(); },
   uploadCard(el){ if (!S.isAdmin) return; const ctx = {cid: el.dataset.cid, round: Number(el.dataset.round), gid: el.dataset.gid}; if (!D.comps[ctx.cid] || !D.golfers[ctx.gid]) return;
     PHOTO_PENDING = Object.assign(ctx, {mode:'upload'}); openSheet({type:'pickSrc', kind:'upload', gid: ctx.gid}); },
   uploadFor(el){ const g = ($('#up-g') || {}).value, r = Number(($('#up-r') || {}).value); if (!g || !r) return; const c = D.comps[el.dataset.cid]; const rr = c && compRounds(c).find(x => x.n === r);
@@ -3301,7 +3322,7 @@ document.addEventListener('change', async ev => {
   if (t.id === 'photoFile' || t.id === 'photoCam') { const ctx = PHOTO_PENDING; PHOTO_PENDING = null; const picked = t.files && t.files[0]; if (!ctx || !picked) return;
     toast('Getting the photo…'); const file = await memPhoto(picked);
     let thumbs = []; try { thumbs = [URL.createObjectURL(file)]; } catch (_) {}
-    if (ctx.mode === 'send') { openSheet({type:'send', ctx, file, thumbs, phase:'preparing'}); prepareShare(S.sheet); return; }
+    if (ctx.mode === 'send') { openSheet({type:'send', ctx, file, thumbs, phase:'uploading'}); uploadOwn(S.sheet); return; }
     if (ctx.mode === 'upload') { openSheet({type:'upload', ctx, file, thumbs, phase:'reading'}); runUpload(); return; }
     toast('Adding the photo…'); saveCardPhoto(ctx.cid, ctx.round, ctx.gid || S.myGid, file); return; }
   if (t.id === 'pinRemember') { S.pinRemember = t.checked; if (!t.checked) { try { localStorage.removeItem('rgc-admin'); } catch (_) {} } return; }
