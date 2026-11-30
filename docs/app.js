@@ -1316,15 +1316,18 @@ function yearTableHtml(){
 // "Download the app to your phone": install steps for Android and iPhone, on the Golfers and Me pages. Hidden once the
 // app is opened from the phone's home screen. Chrome on Android gets a one-tap Install when the phone offers it.
 function isInstalled(){ try { return !!((window.matchMedia && matchMedia('(display-mode: standalone)').matches) || navigator.standalone); } catch (_) { return false; } }
+const INSTALL_STEPS = () => `📲 Download the Pot of Gold app to your phone, it makes life easier:\n${appUrl()}\n\nAndroid: open the link in Chrome, tap ⋮ (top right), then Add to Home screen (or Install app).\niPhone: open the link in Safari, tap the Share button (square with an arrow), then Add to Home Screen.\n\nIf you opened it from WhatsApp, tap ⋮ or ⋯ and Open in browser first.`;
 function installPanelHtml(){
-  if (isInstalled()) return '';
+  // Organisers who already have the app installed still see it (folded up), with a button to send the steps to golfers.
+  if (isInstalled() && !S.isAdmin) return '';
+  if (isInstalled() && !S.installOpen) return `<section class="installbox mini"><div class="ib-head"><span class="ib-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg></span><div><b>Download the app to your phone</b><small>Golfers who haven't installed it see the steps here. You have it installed, so it's folded up for you.</small></div></div><div class="confirm-actions"><button class="btn" data-act="installOpen">Show the steps</button><button class="btn primary" data-act="installShare">${ICONS.share}Send the steps</button></div></section>`;
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const tab = S.installTab || (ios ? 'ios' : 'android'); const iab = inAppBrowser();
   const android = S.installEvt && !ios ? `<button class="btn primary block big" data-act="install">Install on this phone</button><p class="hint" style="margin:8px 0 0">Tap it, then <b>Install</b>. The Pot of Gold icon goes on your home screen.</p>`
     : `<ol class="isteps"><li>Open the app's link in <b>Chrome</b>.</li><li>Tap the <b>⋮</b> menu at the top right.</li><li>Tap <b>Add to Home screen</b> (or <b>Install app</b>), then <b>Install</b>.</li></ol>`;
   const iphone = `<ol class="isteps"><li>Open the app's link in <b>Safari</b>.</li><li>Tap the <b>Share</b> button at the bottom (the square with an arrow).</li><li>Scroll down, tap <b>Add to Home Screen</b>, then <b>Add</b>.</li></ol>`;
   return `<section class="installbox"><div class="ib-head"><span class="ib-ico" aria-hidden="true"><svg viewBox="0 0 24 24" width="26" height="26" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="6" y="2" width="12" height="20" rx="2.5"/><path d="M12 7v7M9 11l3 3 3-3M10 18h4"/></svg></span><div><b>Download the app to your phone</b><small>Makes life easier: one tap to open it, and reminders for each round.</small></div></div>
     <div class="seg" role="group" aria-label="Your phone"><button data-act="installTab" data-v="android" aria-pressed="${tab === 'android'}">Android</button><button data-act="installTab" data-v="ios" aria-pressed="${tab === 'ios'}">iPhone</button></div>
-    ${iab ? `<p class="notebox" style="margin:0 0 10px">You've opened this inside ${esc(iab)}. Open the link in ${tab === 'ios' ? 'Safari' : 'Chrome'} first (tap ⋮ or ⋯, then Open in browser).</p>` : ''}${tab === 'ios' ? iphone : android}</section>`;
+    ${S.isAdmin ? `<button class="btn block" style="margin:0 0 10px" data-act="installShare">${ICONS.share}Send these steps to golfers</button>` : ''}${iab ? `<p class="notebox" style="margin:0 0 10px">You've opened this inside ${esc(iab)}. Open the link in ${tab === 'ios' ? 'Safari' : 'Chrome'} first (tap ⋮ or ⋯, then Open in browser).</p>` : ''}${tab === 'ios' ? iphone : android}</section>`;
 }
 function viewGolfers(){
   const ps = sortedGolfers(); const A = S.isAdmin;
@@ -2674,6 +2677,8 @@ const ACT = {
   openTable(el){ S.card = null; S.view = 'table'; S.leagueTab = 'month'; if (el.dataset.id) S.leagueMonth = el.dataset.id; S.boardSel = 'month'; top(); render(); },
   account(){ openSheet({type:'account'}); },
   installTab(el){ S.installTab = el.dataset.v; render(); },
+  installOpen(){ S.installOpen = true; render(); },
+  installShare(){ shareText(INSTALL_STEPS()); },
   install(){ const e = S.installEvt; if (!e) return; e.prompt(); e.userChoice.finally(() => { S.installEvt = null; closeSheet(); }); },
   async google(){ try { S.busy = true; render(); await be.signInGoogle(); } catch (e) { toast(authErr(e)); } finally { S.busy = false; render(); } },
   signinMode(el){ S.signinMode = el.dataset.v; render(); },
