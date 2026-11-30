@@ -1266,6 +1266,7 @@ function viewCard(){
   h += `<div class="holes"><div class="hole-head"><span>Hole</span><span>Par · SI · Shots</span><span>Score</span><span>${resHead}</span></div>`;
   h += out.map(rowHtml).join('') + (out.length && inn.length ? sub('Out', out) : '') + inn.map(rowHtml).join('') + (out.length && inn.length ? sub('In', inn) : '') + sub('Total', sc.rows) + '</div>';
   h += `<p class="hint lockednote">Circle = birdie, double circle = eagle, square = bogey, double square = double bogey or worse. P = picked up.</p>`;
+  if (golferMode && sc.filled) h += `<button class="btn primary block big finishbtn" data-act="cardFinish">Done: hand in my card</button>`;
   if (KP) {
     const r = sc.rows.find(x => x.h === S.activeHole) || sc.rows[0];
     h += `<div class="keypad"><div class="wrap"><div class="kp-label"><b>Hole ${r.h}</b><span>Par ${r.par} · ${r.shots} shot${Math.abs(r.shots) === 1 ? '' : 's'}</span>${golferMode ? '<button class="btn small" data-act="cardDone">Done</button>' : ''}</div><div class="kp-grid">${range(1,12).map(n => `<button data-act="key" data-v="${n}" class="${n === r.par ? 'par' : ''}" aria-label="${n}">${n}</button>`).join('')}<button class="fn" data-act="key" data-v="P" aria-label="Picked up">P</button><button class="fn" data-act="key" data-v="X" aria-label="Clear hole">Clear</button></div></div></div>`;
@@ -1659,6 +1660,7 @@ function renderSheet(){
     case 'shots': h = sheetShots(); break;
     case 'scan': h = sheetScan(); break;
     case 'send': h = sheetSend(); break;
+    case 'finish': h = sheetFinish(); break;
     case 'started': h = sheetStarted(); break;
     case 'upload': h = sheetUpload(); break;
     case 'photoView': { const ph = D.photos[photoPath(S.sheet.cid, S.sheet.round, S.sheet.gid)]; h = ph && ph.img ? `<h3>${esc(gName(S.sheet.gid))} · round ${S.sheet.round}</h3><p class="sub">Photo added ${esc(whenText(ph.at))}</p><img class="photo-full" src="${esc(ph.img)}" alt="Photo of the signed card">` : null; break; }
@@ -2197,11 +2199,24 @@ async function uploadOwn(sh){
   if (S.sheet !== sh) return; if (ok) { sh.phase = 'sent'; renderSheet(); return; }
   sh.upErr = true; sh.phase = 'preparing'; renderSheet(); prepareShare(sh);
 }
+// The golfer's last step: Done. If the card is entered, signed and the photo is in, a thank-you and nothing more to do;
+// otherwise what's still missing, with the button for it.
+function finishedHtml(){ return `<div class="finished"><span class="tick" aria-hidden="true">✓</span><h3>Your card is in. Thank you!</h3><p>Your scores are entered, your marker has signed${photoRule() ? ' and the photo of your card is uploaded' : ''}. There's nothing more to do.</p></div>`; }
+function sheetFinish(){
+  const {cid, round, gid} = S.sheet.ctx; const c = D.comps[cid]; if (!c) return null; const sc = scoreCard(c, round, gid); const card = sc.card;
+  if (cardCounts(cid, round, gid)) return finishedHtml() + `<button class="btn primary block big" data-act="finishHome">Back to Home</button>`;
+  const at = `data-cid="${esc(cid)}" data-round="${round}" data-gid="${esc(gid)}"`;
+  const item = (ok, text) => `<li class="${ok ? 'fin-ok' : 'fin-todo'}"><span aria-hidden="true">${ok ? '✓' : ''}</span>${text}</li>`;
+  return `<h3>Nearly there</h3><p class="sub">Round ${round} · your card counts once all of these are done, by ${esc(deadlineText(card) || 'midnight')}.</p>
+    <ul class="finlist">${item(sc.complete, sc.complete ? `All ${sc.rc.holes.length} holes entered` : `Enter all ${sc.rc.holes.length} holes (${sc.filled} in so far)`)}${item(sc.marked, sc.marked ? `Signed by ${esc(markerName(card))}` : "Add your marker's name and tick that they've signed")}${photoRequired(card) ? item(photoOk(card), photoOk(card) ? 'Photo of your card uploaded' : 'Upload a photo of your signed card') : ''}</ul>
+    ${photoRequired(card) && !photoOk(card) && sc.complete && sc.marked ? `<button class="btn primary block big" data-act="sendCard" ${at}>${ICONS.camera}Upload a photo of my card</button>` : `<button class="btn primary block big" data-act="closeSheet">OK</button>`}`;
+}
 function sheetSend(){
   const sh = S.sheet; const c = D.comps[sh.ctx.cid]; if (!c) return null; const {round, gid} = sh.ctx;
   let h = `<h3>${sh.upErr ? 'Send your card' : 'Upload your card'}</h3><p class="sub">${esc(c.name)} · Round ${round}</p>`;
   if (sh.thumbs && sh.thumbs.length) h += `<div class="thumbs">${sh.thumbs.map(u => `<img src="${esc(u)}" alt="Photo of your card">`).join('')}</div>`;
   if (sh.phase === 'sent') { const sc = scoreCard(c, round, gid); const ok = cardCounts(c.id, round, gid);
+    if (ok) return finishedHtml() + `<button class="btn primary block big" data-act="finishHome">Back to Home</button>`;
     return h + `<p class="notebox"><b>${sh.upErr ? 'Sent to the organiser.' : "Uploaded. The organiser will check it against your scores."}</b> ${ok ? 'Your card counts now.' : !sc.complete ? 'Finish entering your scores so it counts.' : !sc.marked ? "Add your marker's name and tick that it's signed so it counts." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
   if (sh.phase === 'uploading') return h + `<div class="reading"><span class="pulse"></span><p><b>Uploading the photo…</b></p></div>`;
   if (sh.upErr) h += `<p class="errbox">The photo couldn't be uploaded. Send it to the organiser on WhatsApp instead.</p>`;
@@ -2626,6 +2641,8 @@ const ACT = {
     S.cardEdit = true; S.activeHole = holes.find(h => !(card && card.scores && card.scores[h] !== undefined)) || holes[0]; render();
     requestAnimationFrame(() => { const a = document.querySelector('.hole.active'); if (a) a.scrollIntoView({block:'center'}); }); },
   cardDone(){ S.cardEdit = false; top(); render(); },
+  cardFinish(){ if (!S.card) return; S.cardEdit = false; render(); openSheet({type:'finish', ctx: Object.assign({}, S.card)}); },
+  finishHome(){ closeSheetQuiet(); S.card = null; S.cardEdit = false; S.view = 'home'; top(); render(); },
   cardRound(el){ if (!S.card) return; S.card = Object.assign({}, S.card, {round:Number(el.dataset.v)}); S.activeHole = null; S.cardEdit = false; render(); },
   closeCard(){ S.card = null; S.cardEdit = false; stopPhotos(); top(); render(); },
   hole(el){ S.activeHole = +el.dataset.h; S.cardEdit = true; render(); },

@@ -794,6 +794,14 @@ form.inline{display:grid;grid-template-columns:minmax(0,1fr) auto;gap:8px;margin
 .tbadge{position:absolute;top:4px;left:calc(50% + 6px);min-width:18px;height:18px;padding:0 5px;border-radius:999px;background:var(--birdie);color:#fff;font-style:normal;font-size:11px;font-weight:700;line-height:18px;text-align:center}
 .testchip{background:var(--warn-bg);color:var(--warn)}
 .nsteps{margin:0;padding-left:20px;font-size:14px;display:flex;flex-direction:column;gap:4px}
+.finishbtn{margin:16px 0 8px}
+.finished{display:flex;flex-direction:column;align-items:center;text-align:center;gap:8px;padding:8px 4px 18px}
+.finished .tick{width:64px;height:64px;border-radius:50%;background:var(--fairway);color:var(--on-fairway);display:flex;align-items:center;justify-content:center;font-size:34px;font-weight:700}
+.finished h3{margin:6px 0 0} .finished p{margin:0;color:var(--muted);line-height:1.45}
+.finlist{list-style:none;margin:6px 0 16px;padding:0;display:flex;flex-direction:column;gap:8px}
+.finlist li{display:flex;align-items:center;gap:10px;padding:10px 12px;border-radius:8px;background:var(--tint);font-weight:600}
+.finlist li span{flex:none;width:24px;height:24px;border-radius:50%;display:flex;align-items:center;justify-content:center;font-size:14px}
+.finlist li.fin-ok span{background:var(--fairway);color:var(--on-fairway)} .finlist li.fin-todo{background:var(--warn-bg);color:var(--warn)} .finlist li.fin-todo span{border:2px solid var(--warn)}
 </style>
 </head>
 <body>

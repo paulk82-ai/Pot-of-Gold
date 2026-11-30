@@ -112,6 +112,7 @@ The app has four tabs for golfers: **Home** (this weekend's round, your card, yo
 5. By midnight that day, tap **Enter my scores** and enter your scores hole by hole.
 6. Add your marker's name and tick **My marker has signed my card**.
 7. Tap **Upload a photo of my card** and take a photo of your signed card. It's saved with your card, and your card counts once it's in. The organiser checks it against your scores.
+8. Tap **Done: hand in my card** at the bottom of your card. If everything's in, it says **Your card is in. Thank you!** and there's nothing more to do. If something's missing, it shows what's left (holes, marker, photo) with the button to finish it.
 
 ## What the organiser can do
 
