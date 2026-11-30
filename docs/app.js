@@ -1352,10 +1352,10 @@ function viewGolfers(){
   if (S.golferTab === 'hcp') return h + handicapsHtml(ps);
   const lg = league(S.season); const emails = golferEmails(); const L = hcpLedger();
   if (A && D.pushAll) { const inf = ps.map(p => appInfo(p.id)); const na = inf.filter(x => x.app).length, nr = inf.filter(x => x.rem).length;
-    h += `<p class="appsum"><span class="tag app">📱 ${na} of ${ps.length} have the app</span><span class="tag rem">🔔 ${nr} with reminders on</span></p>`; }
+    h += `<p class="appsum"><span class="tag app">📱 ${na} of ${ps.length} seen in the app</span><span class="tag rem">🔔 ${nr} with reminders on</span></p><p class="hint" style="margin:-6px 0 12px">A golfer counts once they open the app from their phone's home screen on the latest version. Someone who installed it but hasn't opened it since shows as "Not seen in the app" until they do.</p>`; }
   h += '<ul class="list">' + ps.map(p => { const r = lg.find(x => x.id === p.id); const l = L[p.id]; const last = l && l.events[l.events.length - 1];
     const ai = A && D.pushAll ? appInfo(p.id) : null;
-    const tags = ai ? `<span class="apptags">${ai.app ? `<span class="tag app" title="Last opened from the home screen ${esc(whenText(ai.at))}">📱 App${ai.app === 'iphone' ? ' · iPhone' : ai.app === 'android' ? ' · Android' : ''}</span>` : '<span class="tag none">No app yet</span>'}${ai.rem ? '<span class="tag rem">🔔</span>' : ''}</span>` : '';
+    const tags = ai ? `<span class="apptags">${ai.app ? `<span class="tag app" title="Last opened from the home screen ${esc(whenText(ai.at))}">📱 App${ai.app === 'iphone' ? ' · iPhone' : ai.app === 'android' ? ' · Android' : ''}</span>` : '<span class="tag none" title="Shows once they open the app from their home screen">Not seen in the app</span>'}${ai.rem ? '<span class="tag rem">🔔</span>' : ''}</span>` : '';
     const sub = A ? (emails[p.id] ? esc(emails[p.id]) : '<span class="warntext">No email, so they can\'t sign in</span>') + tags : r ? `${ord(r.pos)} in the ${S.season === 'all' ? 'all-time' : S.season} league · ${r.pts} pts` : 'No league points yet';
     return `<li><button class="row" data-act="openPlayer" data-id="${esc(p.id)}"><span class="avatar">${esc(initials(p.name))}</span><span class="row-main"><span class="row-title">${esc(p.name)}${p.id === S.myGid ? ' (you)' : ''}</span><span class="row-sub">${sub}</span></span><span class="hi">${fmtHi(curHcp(p.id))}<small>${last ? `<span class="${last.change < 0 ? 'cut' : 'rise'}">${fmtChange(last.change)}</span>` : 'Hcp'}</small></span></button></li>`; }).join('') + '</ul>';
   return h;
@@ -1490,7 +1490,7 @@ function pushOnHere(){ const t = myPushToken(); return !!(t && S.push && Array.i
 // (prefs.app = 'android' / 'iphone', prefs.appAt), so the organiser can see who has the app. Needs no rule changes.
 function appPlatform(){ const ua = navigator.userAgent || ''; return /iphone|ipad|ipod/i.test(ua) ? 'iphone' : /android/i.test(ua) ? 'android' : 'other'; }
 async function recordApp(){
-  if (S.appRecorded || !S.user || !S.user.uid || !S.myGid || !isInstalled()) return; S.appRecorded = true;
+  if (S.appRecorded || !S.user || !S.user.uid || !S.myGid || !isInstalled()) return; S.appRecorded = true; S.appRecordedAt = Date.now();
   const cur = S.push || {}; const pr = pushPrefs(); const plat = appPlatform();
   if (pr.app === plat && pr.appAt && Date.now() - pr.appAt < 20 * 3600e3) return;
   const data = {uid: S.user.uid, golferId: S.myGid, email: S.user.email, tokens: (cur.tokens || []).slice(0, 5), prefs: Object.assign(pr, {app: plat, appAt: Date.now()}), updatedAt: Date.now()};
@@ -3577,7 +3577,14 @@ async function checkVersion(){
   try { const r = await fetch('./sw.js', {cache:'no-store'}); if (!r.ok) return; const v = (/VERSION = '([^']+)'/.exec(await r.text()) || [])[1]; if (!v) return;
     if (!APP_VER) APP_VER = v; else if (v !== APP_VER && !S.updateReady) { S.updateReady = true; render(); } } catch (_) {}
 }
-document.addEventListener('visibilitychange', () => { if (document.visibilityState === 'visible' && Date.now() - verAt > 5 * 60e3) checkVersion(); });
+// An installed app is often just brought back from the background rather than reopened, so it can run an old version for
+// days. When it comes back and a new version is out, reload it straight away, unless something is half done (a sheet open,
+// a card being typed into, a form field in use); then the "Update now" banner shows instead.
+function safeToReload(){ const a = document.activeElement; return !S.sheet && !S.cardEdit && !(a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) && !document.getElementById('zoomer'); }
+document.addEventListener('visibilitychange', async () => { if (document.visibilityState !== 'visible') return;
+  if (Date.now() - verAt > 5 * 60e3) await checkVersion();
+  if (S.updateReady && safeToReload()) { location.reload(); return; }
+  if (S.appRecorded && S.appRecordedAt && Date.now() - S.appRecordedAt > 20 * 3600e3) { S.appRecorded = false; } recordApp(); });
 setInterval(() => { if (document.visibilityState === 'visible') checkVersion(); }, 30 * 60e3);
 checkVersion();
 const hv = (location.hash || '').slice(1); if (['home','table','me','comps','golfers','admin'].includes(hv)) S.view = hv; else if (hv === 'league') S.view = 'table';
