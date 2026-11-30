@@ -2354,23 +2354,31 @@ function sheetUpload(){
   const X = uploadCompare(sh); sh.diff = X.diff; const u = unitFor(X.entered.rc.format) || ''; const stab = X.entered.rc.format === 'stableford';
   const mark = (r, i) => { const rr = X.read.rows[i]; const d = X.diff.includes(r.h); const q = X.f.unclear.includes(r.h);
     const cardVal = `${rr.g === undefined ? '–' : esc(String(rr.g))}${q ? '<span class="q" title="Hard to read">?</span>' : ''}`;
-    return `<tr class="${d ? 'differ' : ''}"><td>${r.h}</td><td>${r.par}</td><td>${!test && d && rr.g !== undefined ? `<button class="uptake" data-act="upTake" data-h="${r.h}" data-v="${esc(String(rr.g))}" title="Use the card's score">${cardVal}</button>` : cardVal}</td><td>${test ? (r.g === undefined ? '–' : esc(String(r.g))) : editCell(sh, r)}</td><td>${(d || X.nothing ? rr : r).pts == null ? '–' : (d || X.nothing ? rr : r).pts}</td></tr>`; };
+    return `<tr class="${d ? 'differ' : q ? 'unclear' : ''}"><td>${r.h}</td><td>${r.par}</td><td>${!test && d && rr.g !== undefined ? `<button class="uptake" data-act="upTake" data-h="${r.h}" data-v="${esc(String(rr.g))}" title="Use the card's score">${cardVal}</button>` : cardVal}</td><td>${test ? (r.g === undefined ? '–' : esc(String(r.g))) : editCell(sh, r)}</td><td>${(d || X.nothing ? rr : r).pts == null ? '–' : (d || X.nothing ? rr : r).pts}</td></tr>`; };
   h += `<div class="upsum"><div><span class="label">On the card</span><b>${X.read.gross} strokes${stab ? ` · ${X.read.pts} pts` : ''}</b></div><div><span class="label">${esc(fn)} entered</span><b>${X.nothing ? 'Nothing yet' : `${X.entered.gross} strokes${stab ? ` · ${X.entered.pts} pts` : ''}`}</b></div></div>`;
-  h += `<p class="hint">Points use ${esc(fn)}'s handicap in the app (${fmtHi(cardHi(X.card, X.g))}, ${X.entered.total} shots). Any handicap or points written on the card are ignored.${X.f.signed ? ' A marker signature was found.' : ' <b>No marker signature was found on the card.</b>'}</p>`;
+  h += `<p class="hint">Points use ${esc(fn)}'s handicap in the app (${fmtHi(cardHi(X.card, X.g))}, ${X.entered.total} shots). Any handicap or points written on the card are ignored.</p>`;
   if (X.extra.length) h += `<p class="errbox"><b>The card has ${holesText(X.extra)}, which ${X.extra.length === 1 ? "isn't" : "aren't"} part of round ${round}.</b> This round is set to holes ${esc(rangeText(X.entered.rc.holes))}. If that's wrong, change the round's holes in the month's settings.</p>`;
   const notIn = !test && X.nothing && !entryOf(c.id, gid) && !twosOf(c.id, round, gid);
   if (notIn) return h + `<p class="errbox">${esc(gName(gid))} isn't entered in ${esc(c.name)}. Add them under the month's entries first, then upload this card again.</p>` + (sh.bulk ? `<button class="btn block" style="margin-top:12px" data-act="bulkSkip">Skip this one</button>` : `<button class="btn block" style="margin-top:12px" data-act="closeSheet">Close</button>`);
+  // Everything that doesn't line up, listed for the organiser to look at. Nothing is changed until they choose.
+  const val = x => x === undefined || x === null ? 'blank' : String(x);
+  const issues = [];
+  if (!X.nothing) X.diff.forEach(hh => { const i = X.entered.rows.findIndex(r => r.h === hh); issues.push(`<b>Hole ${hh}:</b> card says ${esc(val(X.read.rows[i].g))}, ${esc(fn)} entered ${esc(val(X.entered.rows[i].g))}`); });
+  const unclearIn = X.f.unclear.filter(hh => X.entered.rc.holes.includes(hh) && !X.diff.includes(hh));
+  if (unclearIn.length) issues.push(`<b>Hard to read:</b> ${holesText(unclearIn)} on the photo. Have a look to be sure.`);
+  if (!X.f.signed) issues.push(`<b>No marker signature</b> was found on the card.`);
+  const mOn = String(X.f.marker || '').trim(), mIn = markerName(X.card); const first = v => v.toLowerCase().replace(/[^a-z ]/g, '').trim().split(/\s+/).pop() || '';
+  if (mOn && mIn && first(mOn) !== first(mIn)) issues.push(`<b>Marker:</b> the card reads "${esc(mOn)}", ${esc(fn)} entered "${esc(mIn)}".`);
   if (X.nothing) h += `<p class="notebox">${esc(fn)} hasn't entered scores for round ${round}.${test ? " Here's what this card would score." : " Add the card's scores to their card?"}</p>`;
-  else if (!X.diff.length) h += `<p class="notebox ok"><b>Every hole matches</b> what ${esc(fn)} entered.</p>`;
-  else h += `<p class="errbox"><b>${X.diff.length} hole${X.diff.length === 1 ? '' : 's'} differ${X.diff.length === 1 ? 's' : ''}:</b> ${holesText(X.diff)}. Check those against the photo.</p>`;
-  if (X.f.unclear.length) h += `<p class="hint">? = hard to read on the photo.</p>`;
+  if (issues.length) h += `<div class="issues" role="status"><b class="ih">${issues.length} thing${issues.length === 1 ? '' : 's'} to check</b><ul>${issues.map(x => `<li>${x}</li>`).join('')}</ul><small>Highlighted below. Nothing changes until you choose.</small></div>`;
+  else if (!X.nothing) h += `<p class="notebox ok"><b>Nothing to check.</b> Every hole matches what ${esc(fn)} entered, and the card is signed.</p>`;
   if (!test) h += `<p class="hint">Tap any score under <b>Entered</b> to change it${X.diff.length ? ", or tap the card's figure on a hole that differs to use it" : ''}. Tap the photo to zoom in.</p>`;
   h += `<table class="uptable"><thead><tr><th>Hole</th><th>Par</th><th>Card</th><th>Entered</th><th>Pts</th></tr></thead><tbody>${X.entered.rows.map(mark).join('')}</tbody></table>`;
   if (test) return h + `<button class="btn block" style="margin-top:12px" data-act="closeSheet">Done</button>`;
   h += hasEdits(sh) ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="upUndo">Undo my changes</button><button class="btn primary" data-act="uploadDo" data-m="check">Save changes, mark checked</button></div>`
     : X.nothing ? `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="closeSheet">Cancel</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Add the card's scores</button></div>`
     : !X.diff.length ? `<button class="btn primary block" style="margin-top:12px" data-act="uploadDo" data-m="check">Mark checked</button>`
-    : `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="uploadDo" data-m="check">Keep what ${esc(fn)} entered</button><button class="btn primary" data-act="uploadDo" data-m="useCard">Use the card's scores</button></div><p class="hint" style="margin-top:8px">Pts shows the card's points on holes that differ.</p>`;
+    : `<div class="confirm-actions" style="margin-top:12px"><button class="btn" data-act="uploadDo" data-m="check">Keep what ${esc(fn)} entered</button><button class="btn" data-act="uploadDo" data-m="useCard">Use the card's scores</button></div><p class="hint" style="margin-top:8px">Pts shows the card's points on holes that differ.</p>`;
   return h + `<button class="textbtn" style="margin-top:8px" data-act="uploadDo" data-m="fix">Save the photo and fix the card myself</button>`;
 }
 /* Photo zoom: full screen, pinch or + / − to zoom, drag to move, double-tap to jump in, ⟳ to turn a sideways photo. */
