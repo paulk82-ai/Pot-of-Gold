@@ -1352,10 +1352,10 @@ function viewGolfers(){
   if (S.golferTab === 'hcp') return h + handicapsHtml(ps);
   const lg = league(S.season); const emails = golferEmails(); const L = hcpLedger();
   if (A && D.pushAll) { const inf = ps.map(p => appInfo(p.id)); const na = inf.filter(x => x.app).length, nr = inf.filter(x => x.rem).length;
-    h += `<p class="appsum"><span class="tag app">📱 ${na} of ${ps.length} seen in the app</span><span class="tag rem">🔔 ${nr} with reminders on</span></p><p class="hint" style="margin:-6px 0 12px">A golfer counts once they open the app from their phone's home screen on the latest version. Someone who installed it but hasn't opened it since shows as "Not seen in the app" until they do.</p>`; }
+    h += `<p class="appsum"><span class="tag app">📱 ${na} of ${ps.length} seen in the app</span><span class="tag rem">🔔 ${nr} with reminders on</span></p><p class="hint" style="margin:-6px 0 12px">A golfer shows once they open the app from their home screen on the latest version. If you know someone has it, open their page and tap <b>Has the app</b>.</p>`; }
   h += '<ul class="list">' + ps.map(p => { const r = lg.find(x => x.id === p.id); const l = L[p.id]; const last = l && l.events[l.events.length - 1];
     const ai = A && D.pushAll ? appInfo(p.id) : null;
-    const tags = ai ? `<span class="apptags">${ai.app ? `<span class="tag app" title="Last opened from the home screen ${esc(whenText(ai.at))}">📱 App${ai.app === 'iphone' ? ' · iPhone' : ai.app === 'android' ? ' · Android' : ''}</span>` : '<span class="tag none" title="Shows once they open the app from their home screen">Not seen in the app</span>'}${ai.rem ? '<span class="tag rem">🔔</span>' : ''}</span>` : '';
+    const tags = ai ? `<span class="apptags">${ai.app ? `<span class="tag app" title="${ai.marked ? 'You marked this' : 'Last opened from the home screen ' + esc(whenText(ai.at))}">📱 App${ai.app === 'iphone' ? ' · iPhone' : ai.app === 'android' ? ' · Android' : ai.marked ? ' · you marked' : ''}</span>` : '<span class="tag none" title="Shows once they open the app from their home screen">Not seen in the app</span>'}${ai.rem ? '<span class="tag rem">🔔</span>' : ''}</span>` : '';
     const sub = A ? (emails[p.id] ? esc(emails[p.id]) : '<span class="warntext">No email, so they can\'t sign in</span>') + tags : r ? `${ord(r.pos)} in the ${S.season === 'all' ? 'all-time' : S.season} league · ${r.pts} pts` : 'No league points yet';
     return `<li><button class="row" data-act="openPlayer" data-id="${esc(p.id)}"><span class="avatar">${esc(initials(p.name))}</span><span class="row-main"><span class="row-title">${esc(p.name)}${p.id === S.myGid ? ' (you)' : ''}</span><span class="row-sub">${sub}</span></span><span class="hi">${fmtHi(curHcp(p.id))}<small>${last ? `<span class="${last.change < 0 ? 'cut' : 'rise'}">${fmtChange(last.change)}</span>` : 'Hcp'}</small></span></button></li>`; }).join('') + '</ul>';
   return h;
@@ -1385,6 +1385,8 @@ function viewPlayer(){
   let h = backBtn('All golfers', 'closePlayer');
   h += `<div class="phead"><span class="avatar">${esc(initials(p.name))}</span><div><h1>${esc(p.name)}</h1><p>Handicap ${fmtHi(curHcp(p.id))} · ${p.gender === 'L' ? "Ladies'" : "Men's"} card</p></div></div>`;
   const cc = currentComp(); if (cc && (S.isAdmin || p.id === S.myGid)) h += payWarnHtml(cc, p.id);
+  if (S.isAdmin && D.pushAll) { const ai = appInfo(p.id);
+    h += `<div class="panel row-panel appmark"><p style="margin:0"><b>${ai.app && !ai.marked ? `📱 Using the app${ai.app === 'iphone' ? ' on iPhone' : ai.app === 'android' ? ' on Android' : ''}` : ai.marked ? '📱 Has the app (you marked it)' : 'Not seen in the app yet'}</b><br><small class="hint">${ai.app && !ai.marked ? 'Last opened from the home screen ' + esc(whenText(ai.at)) : ai.marked ? `Marked ${esc(whenText(ai.at))}. It switches to automatic once they open the latest version.` : "Shows by itself once they open the app from their home screen on the latest version. If you know they have it, mark it."}${ai.rem ? ' · 🔔 reminders on' : ''}</small></p>${ai.app && !ai.marked ? '' : `<button class="btn small ${ai.marked ? '' : 'primary'}" data-act="appMark" data-id="${esc(p.id)}" data-v="${ai.marked ? '' : '1'}">${ai.marked ? 'Unmark' : 'Has the app'}</button>`}</div>`; }
   h += hcpPanel(p.id);
   if (S.isAdmin || p.id === S.myGid) h += myStatsHtml(p.id);
   return h + playerStatsHtml(p, S.isAdmin);
@@ -1497,9 +1499,9 @@ async function recordApp(){
   try { await be.set('push/' + S.user.uid, data); } catch (e) { console.warn('app note', e); }
 }
 // Who has the app / reminders, from the push docs (organiser only).
-function appInfo(gid){ const ds = (D.pushAll || []).filter(x => x && x.golferId === gid); if (!ds.length) return {app: null, rem: false};
+function appInfo(gid){ const ds = (D.pushAll || []).filter(x => x && x.golferId === gid); const g = D.golfers[gid] || {}; const mk = g.appMark && g.appMark.at ? g.appMark : null;
   const a = ds.map(x => x.prefs || {}).filter(p => p.app).sort((x, y) => (y.appAt || 0) - (x.appAt || 0))[0];
-  return {app: a ? a.app : null, at: a ? a.appAt : null, rem: ds.some(x => Array.isArray(x.tokens) && x.tokens.length)}; }
+  return {app: a ? a.app : mk ? 'marked' : null, at: a ? a.appAt : mk ? mk.at : null, marked: !a && !!mk, rem: ds.some(x => Array.isArray(x.tokens) && x.tokens.length)}; }
 function pushPrefs(){ return Object.assign({eve: true, nudge: true}, (S.push && S.push.prefs) || {}); }
 function pushPanelHtml(){
   if (!vapidKey() || !S.myGid) return '';
@@ -2908,6 +2910,9 @@ const ACT = {
       if (await put(path, data)) { localSet(path, data); MEMO = {}; render(); toast(`Round ${n} started for ${gName(gid)} at ${whenText(now)}`); } }); },
   cardsRound(el){ S.cardsRound = Number(el.dataset.v); S.cardsFilter = null; render(); },
   cardsFilter(el){ S.cardsFilter = el.dataset.v; render(); },
+  async appMark(el){ const g = D.golfers[el.dataset.id]; if (!g || !S.isAdmin) return; const data = Object.assign({}, g); delete data.id;
+    if (el.dataset.v) data.appMark = {at: Date.now(), by: S.user.uid}; else delete data.appMark;
+    if (await put(`golfers/${g.id}`, data)) { localSet(`golfers/${g.id}`, data); MEMO = {}; render(); toast(el.dataset.v ? `${firstName(g.name)} marked as having the app` : 'Mark taken off'); } },
   toMore(){ S.view = 'more'; S.compId = null; S.playerId = null; top(); render(); },
   settingsTab(el){ S.view = 'admin'; S.adminTab = el.dataset.v || 'money'; top(); render(); },
   adminTab(el){ S.adminTab = el.dataset.v; top(); render(); },
