@@ -1942,6 +1942,7 @@ function sheetPay(){
     h += `<span class="label">Mark as</span><div class="paygrid three">${[['revolut','Revolut app'],['card','Card (Revolut)'],['','Not paid']].map(([m,l]) => `<button class="paybtn ${(m ? (e.paid && e.method === m) : !e.paid) ? 'on' : ''}" data-act="setPay" data-m="${m}">${l}</button>`).join('')}</div>`;
     const dr = payDeadlineOn(c) && c.status === 'open' && ps === 'unpaid' ? payDueRound(c) : null;
     if (dr) h += `<span class="label">Payment deadline</span><p class="hint" style="margin-top:0">${roundState(dr) === 'open' ? `Round ${dr.n} is open, so ${esc(firstName(g.name))} can't start it until they pay.` : `Due by ${esc(payByText(dr))} for round ${dr.n}.`}${letPlay(e, dr.n) ? ` You've let them play round ${dr.n} unpaid.` : ''}</p><button class="btn block" data-act="letPlay" data-id="${esc(S.sheet.id)}" data-round="${dr.n}">${letPlay(e, dr.n) ? `Lock round ${dr.n} again` : `Let them play round ${dr.n} unpaid`}</button>`;
+    if (c.status !== 'final') h += `<span class="label" style="margin-top:18px">Take them out</span><button class="btn block danger" data-act="removeEntry" data-id="${esc(S.sheet.id)}">Remove ${esc(firstName(g.name))} from ${esc(c.name)}</button>`;
     if (!me) return h;
   }
   if (ps === 'paid') return h + `<p class="hint">Thanks, you're all paid for ${esc(c.name)}.</p>`;
@@ -2913,6 +2914,13 @@ const ACT = {
   async appMark(el){ const g = D.golfers[el.dataset.id]; if (!g || !S.isAdmin) return; const data = Object.assign({}, g); delete data.id;
     if (el.dataset.v) data.appMark = {at: Date.now(), by: S.user.uid}; else delete data.appMark;
     if (await put(`golfers/${g.id}`, data)) { localSet(`golfers/${g.id}`, data); MEMO = {}; render(); toast(el.dataset.v ? `${firstName(g.name)} marked as having the app` : 'Mark taken off'); } },
+  removeEntry(el){ const e = D.entries[el.dataset.id]; if (!e || !S.isAdmin) return; const c = D.comps[e.compId]; const g = D.golfers[e.golferId]; if (!c || !g) return;
+    const fn = firstName(g.name); const cards = Object.values(D.cards).filter(k => k && k.compId === c.id && k.golferId === g.id && (cardStarted(k) || (k.scores && Object.keys(k.scores).length))).length;
+    const paid = payState(e) === 'paid';
+    const text = `${g.name} comes off ${c.name}: the entry list, the table and every round's board.` + (cards ? ` Their ${cards} card${cards === 1 ? '' : 's'} stay saved but stop counting, and the places and league points of everyone else are worked out again. Add them back any time and the card${cards === 1 ? '' : 's'} count again.` : '')
+      + (paid ? ` They've paid ${euro(compFee(c))}: the app doesn't refund it, so pay them back on Revolut or add it as monthly credit on their page.` : '') + ` Their 2's club and handicap aren't touched.`;
+    askConfirm(`Remove ${fn} from the month?`, text, 'Remove', async () => {
+      if (await drop(`comps/${c.id}/entries/${g.id}`)) { delete D.entries[el.dataset.id]; MEMO = {}; closeSheet(); render(); toast(`${fn} is off ${c.name}.${paid ? ' Remember to refund or credit their entry.' : ''}`); } }); },
   toMore(){ S.view = 'more'; S.compId = null; S.playerId = null; top(); render(); },
   settingsTab(el){ S.view = 'admin'; S.adminTab = el.dataset.v || 'money'; top(); render(); },
   adminTab(el){ S.adminTab = el.dataset.v; top(); render(); },
