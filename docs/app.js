@@ -301,7 +301,10 @@ function metric(comp, rows){
 }
 const higher = c => (FORMATS[c.format] || FORMATS.stableford).better === 'high';
 function cbSegments(n){ return [Math.ceil(n/2), Math.round(n/3), Math.round(n/6), 1].filter(k => k > 0); }
-function cbKeys(comp, sc){ return [metric(comp, sc.rows)].concat(cbSegments(sc.rows.length).map(n => metric(comp, sc.rows.slice(-n)))); }
+// Countback: the whole card, then the last half, third and sixth of the holes and the last hole. If still level, hole by hole
+// back from the last hole; if level on every hole, the golfer getting fewer shots (the lower handicap) goes ahead.
+function cbKeys(comp, sc){ const shots = sc.rows.reduce((a, r) => a + (r.shots || 0), 0);
+  return [metric(comp, sc.rows)].concat(cbSegments(sc.rows.length).map(n => metric(comp, sc.rows.slice(-n))), sc.rows.slice().reverse().map(r => metric(comp, [r])), [higher(comp) ? -shots : shots]); }
 function cardStatus(sc){ const c = sc.card; const late = cardLocked(c) || roundShut(c);
   if (!c || (!sc.filled && !cardStarted(c))) return 'No card';
   if (!sc.filled) return late ? 'Missed: nothing entered by midnight' : `Started ${whenText(c.startedAt)}`;
@@ -1138,15 +1141,15 @@ function entriesHtml(c, lb){
   return h;
 }
 // Countback, spelled out: for a pair level on the main score, each step until one is ahead.
-function cbSteps(a, b, nHoles, firstLabel){
-  const segs = cbSegments(nHoles); const labels = [firstLabel].concat(segs.map(k => k === 1 ? 'Last hole' : `Last ${k} holes`));
-  const out = []; for (let i = 0; i < Math.min(a.length, b.length, labels.length); i++) { out.push({label: labels[i], a: a[i], b: b[i]}); if (a[i] !== b[i]) break; }
+function cbSteps(a, b, rows, firstLabel){
+  rows = rows || []; const segs = cbSegments(rows.length); const labels = [firstLabel].concat(segs.map(k => k === 1 ? 'Last hole' : `Last ${k} holes`), rows.slice().reverse().map(r => `Hole ${r.h}`), ['Shots received']);
+  const out = []; for (let i = 0; i < Math.min(a.length, b.length, labels.length); i++) { const hc = labels[i] === 'Shots received'; out.push({label: labels[i], a: hc ? Math.abs(a[i]) : a[i], b: hc ? Math.abs(b[i]) : b[i]}); if (a[i] !== b[i]) break; }
   return out.length && out[out.length - 1].a !== out[out.length - 1].b ? out : [];
 }
 function cbHtml(top, bottom, steps, unit){
   if (!steps.length) return '';
   const f = v => Number.isInteger(v) ? String(v) : (Math.round(v * 10) / 10).toFixed(1);
-  return `<li class="lb-cb"><details><summary>How the countback went</summary><table><thead><tr><th></th><th>${esc(firstName(top))}</th><th>${esc(firstName(bottom))}</th></tr></thead><tbody>${steps.map((x, i) => `<tr class="${i === steps.length - 1 ? 'dec' : ''}"><td>${esc(x.label)}</td><td>${f(x.a)}</td><td>${f(x.b)}</td></tr>`).join('')}</tbody></table><p class="hint">${steps.length > 1 ? 'Level until the ' + esc(steps[steps.length - 1].label.toLowerCase()) + ', where ' : ''}${esc(firstName(top))} was ahead${unit === 'nett' ? ' (lower nett wins)' : ''}.</p></details></li>`;
+  return `<li class="lb-cb"><details><summary>How the countback went</summary><table><thead><tr><th></th><th>${esc(firstName(top))}</th><th>${esc(firstName(bottom))}</th></tr></thead><tbody>${steps.map((x, i) => `<tr class="${i === steps.length - 1 ? 'dec' : ''}"><td>${esc(x.label)}</td><td>${f(x.a)}</td><td>${f(x.b)}</td></tr>`).join('')}</tbody></table><p class="hint">${(() => { const L = steps[steps.length - 1].label; return steps.length < 2 ? '' : L === 'Shots received' ? 'Level on every hole, so the lower handicap (fewer shots) goes ahead: ' : /^Hole /.test(L) ? `Level on every step, so counted back hole by hole: level until ${esc(L.toLowerCase())}, where ` : 'Level until the ' + esc(L.toLowerCase()) + ', where '; })()}${esc(firstName(top))}${steps[steps.length - 1].label === 'Shots received' ? '' : ' was ahead'}${unit === 'nett' ? ' (lower nett wins)' : ''}.</p></details></li>`;
 }
 // Where each golfer stood before the latest round with cards in, to show who's moved up or down.
 function monthMoves(c, lb){
@@ -1191,7 +1194,7 @@ function monthListInner(c, lb){
   const mv = rs.length > 1 ? monthMoves(c, lb) : {};
   const rows = lb.ranked.map((r, i) => {
     const nx = lb.ranked[i + 1]; const cb = nx && !r.tied && nx.pos !== r.pos && (!rankByLeague(c) || nx.points === r.points) && nx.count === r.count && nx.total === r.total && r.keys.length
-      ? cbHtml(r.golfer.name, nx.golfer.name, cbSteps(r.keys, nx.keys, (r.counted.slice().sort((a, b) => b.sc.round - a.sc.round)[0] || {sc:{rows:[]}}).sc.rows.length, 'Last counting card'), monthUnit(c)) : '';
+      ? cbHtml(r.golfer.name, nx.golfer.name, cbSteps(r.keys, nx.keys, (r.counted.slice().sort((a, b) => b.sc.round - a.sc.round)[0] || {sc:{rows:[]}}).sc.rows, 'Last counting card'), monthUnit(c)) : '';
     const tag = r.pos === 1 ? (fin ? 'Winner' : 'Leading') : r.pos === 2 ? 'Runner-up' : '';
     const note = r.count < compBest(c) ? `${r.count} of ${compBest(c)} rounds` : r.onCb ? 'on countback' : r.tied ? 'tied' : '';
     return `<li class="lb-row ${r.pos === 1 ? 'first' : ''} ${r.gid === S.myGid ? 'me' : ''}"><span class="lb-pos">${r.tied ? 'T' : ''}${r.pos}${moveHtml(mv[r.gid])}</span><button class="lb-name" data-act="openPlayer" data-id="${esc(r.gid)}">${esc(r.golfer.name)}${rs.length > 1 ? `<span class="rcells">${roundCells(c, r)}</span>` : ''}${note ? `<small>${note}</small>` : ''}${tag ? `<span class="tag">${tag}</span>` : ''}</button><span class="lb-score">${esc(monthText(r, c))}<small>${monthUnit(c)}</small></span><span class="lb-pts"><b>${r.points} pt${r.points === 1 ? '' : 's'}</b>${r.prize > 0.004 ? euro(r.prize) : ''}</span></li>${cb}`;
@@ -1211,7 +1214,7 @@ function roundBoardHtml(c, n){
   const rb = roundBoard(c, n); const lb = leaderboard(c); const rc = rcfg(c, n); const r = compRounds(c).find(x => x.n === n);
   const info = `<p class="hint" style="margin-bottom:10px">Round ${n}${r ? ' · ' + esc(roundLabel(r)) : ''} · ${esc((FORMATS[rc.format] || FORMATS.stableford).name)} · ${rc.holes.length} holes · ${esc((TEES[rc.tee] || TEES.white).name)} tees</p><p class="hint" style="margin:-6px 0 10px">League points: ${pointsKeyText(c)}. Each golfer's best ${compBest(c)} rounds count; brackets show points that don't. Counts or dropped is for the month total.</p>`;
   const head = `<div class="lb-head"><span>Pos</span><span>Golfer</span><span>Score</span><span>League</span></div>`; const rp = roundPoints(c, n); const mp = monthPoints(c);
-  const rows = rb.ranked.map((sc, i) => { const nx = rb.ranked[i + 1]; const cb = nx && !sc.tied && nx.pos !== sc.pos && nx.keys[0] === sc.keys[0] ? cbHtml(sc.golfer.name, nx.golfer.name, cbSteps(sc.keys, nx.keys, sc.rows.length, 'Whole card'), unitFor(rc.format)) : ''; const row = lb.all.find(r => r.gid === sc.gid); const counts = row && row.countedNs.has(n); const pp = rp[sc.gid] || 0; const lgIn = mp[sc.gid] && mp[sc.gid].counted.has(n); const ptxt = `${pp} pt${pp === 1 ? '' : 's'}`;
+  const rows = rb.ranked.map((sc, i) => { const nx = rb.ranked[i + 1]; const cb = nx && !sc.tied && nx.pos !== sc.pos && nx.keys[0] === sc.keys[0] ? cbHtml(sc.golfer.name, nx.golfer.name, cbSteps(sc.keys, nx.keys, sc.rows, 'Whole card'), unitFor(rc.format)) : ''; const row = lb.all.find(r => r.gid === sc.gid); const counts = row && row.countedNs.has(n); const pp = rp[sc.gid] || 0; const lgIn = mp[sc.gid] && mp[sc.gid].counted.has(n); const ptxt = `${pp} pt${pp === 1 ? '' : 's'}`;
     return `<li class="lb-row ${sc.pos === 1 ? 'first' : ''}"><span class="lb-pos">${sc.tied ? 'T' : ''}${sc.pos}</span><button class="lb-name" data-act="openCard" data-cid="${esc(c.id)}" data-round="${n}" data-gid="${esc(sc.gid)}">${esc(sc.golfer.name)}<small>Marker ${esc(markerName(sc.card))}${cardStarted(sc.card) ? ' · started ' + esc(whenText(sc.card.startedAt)) : ''}${sc.onCb ? ' · on countback' : ''}${S.isAdmin && cardCheck(sc) ? ' · <span class="cardpts">⚠ check card</span>' : ''}</small></button><span class="lb-score">${esc(cardValueText(sc))}<small>${unitFor(rc.format)}</small></span><span class="lb-pts"><b>${lgIn ? ptxt : '(' + ptxt + ')'}</b>${counts ? 'counts' : 'dropped'}</span></li>${cb}`; }).join('');
   const rest = rb.rest.map(sc => `<li class="lb-row lb-rest"><span class="lb-pos">–</span><button class="lb-name" data-act="openCard" data-cid="${esc(c.id)}" data-round="${n}" data-gid="${esc(sc.gid)}">${esc(sc.golfer.name)}<small>${esc(cardStatus(sc))}${S.isAdmin && cardCheck(sc) ? ' · <span class="cardpts">⚠ check card</span>' : ''}</small></button><span class="lb-score"></span><span class="lb-pts"></span></li>`).join('');
   return `${info}<ul class="list">${head}${rows}${rest}</ul>${S.isAdmin && rb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareRound" data-cid="${esc(c.id)}" data-round="${n}">${ICONS.share}Share round ${n} results</button>` : ''}`;
