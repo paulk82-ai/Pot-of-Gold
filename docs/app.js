@@ -315,10 +315,16 @@ function cardValueText(sc){
   if (c.format === 'parbogey') return pbStr(sc.pb);
   return String(sc.pts);
 }
+// Blind rounds: while a round is open, a golfer sees nobody else's score or 2 for it until their own card is in
+// (complete, signed and photo uploaded), so nobody plays to a target or skips the 2's because of an early hole-in-one.
+// Organisers see everything. Once the round closes, everyone sees everything.
+function blindRound(c, n){ if (!c || S.isAdmin) return false; const r = compRounds(c).find(x => x.n === Number(n)); if (!r || roundState(r) !== 'open') return false;
+  return !(S.myGid && cardCounts(c.id, Number(n), S.myGid)); }
+const seenCard = (comp, n, gid) => blindRound(comp, n) && gid !== S.myGid ? scoreCard(comp, n, gid, null) : scoreCard(comp, n, gid);
 function roundBoard(comp, n){
-  const key = `rb:${comp.id}:${n}`; if (MEMO[key]) return MEMO[key];
+  const key = `rb:${comp.id}:${n}${blindRound(comp, n) ? ':blind' : ''}`; if (MEMO[key]) return MEMO[key];
   const rc = rcfg(comp, n); const hi = higher(rc);
-  const all = entriesFor(comp.id).map(e => scoreCard(comp, n, e.golferId));
+  const all = entriesFor(comp.id).map(e => seenCard(comp, n, e.golferId));
   const ranked = all.filter(sc => sc.valid);
   ranked.forEach(sc => sc.keys = cbKeys(rc, sc));
   const cmp = (a,b) => { for (let i = 0; i < a.keys.length; i++) { const d = b.keys[i] - a.keys[i]; if (d) return hi ? d : -d; } return 0; };
@@ -349,10 +355,10 @@ function monthPoints(comp){
   return (MEMO[key] = out);
 }
 function leaderboard(comp){
-  const key = 'lb:' + comp.id; if (MEMO[key]) return MEMO[key];
+  const key = 'lb:' + comp.id + ':' + compRounds(comp).filter(r => blindRound(comp, r.n)).map(r => r.n).join(','); if (MEMO[key]) return MEMO[key];
   const k = cfg(); const rs = compRounds(comp); const best = compBest(comp); const mm = monthMode(comp); const mf = {format: mm.format}; const hi = higher(mf); const final = comp.status === 'final';
   const rows = entriesFor(comp.id).map(e => {
-    const cards = rs.map(r => scoreCard(comp, r.n, e.golferId));
+    const cards = rs.map(r => seenCard(comp, r.n, e.golferId));
     // Mixed formats: a complete, marked card counts in Stableford points even if it was a no return in its own round.
     const ok = sc => !sc.twosOnly && (mm.mixed ? (sc.complete && sc.marked && sc.photoOk) : sc.valid);
     cards.forEach(sc => { sc.counts = ok(sc); });
@@ -417,7 +423,7 @@ function playerStats(gid, season){
     if (!entryOf(c.id, gid)) return;
     const lb = leaderboard(c); const row = lb.all.find(r => r.gid === gid);
     compRounds(c).forEach(r => {
-      const sc = scoreCard(c, r.n, gid); if (!sc.filled) return;
+      const sc = seenCard(c, r.n, gid); if (!sc.filled) return;
       out.cards++;
       sc.rows.forEach(x => {
         if (x.g === 'P') { out.counts.pickup++; out.holes++; return; }
@@ -1007,7 +1013,9 @@ function miniTable(c){
   const lb = leaderboard(c); const fin = c.status === 'final'; const u = monthUnit(c);
   let rows = lb.ranked.slice(0, 5); const mine = lb.ranked.find(r => r.gid === S.myGid); if (mine && !rows.includes(mine)) rows = rows.concat(mine);
   let h = `<div class="sec-head"><h2>${fin ? `${esc(c.name)} · final` : 'Table so far'}</h2><button class="btn small" data-act="openTable" data-id="${esc(c.id)}">Full table</button></div>`;
-  if (!rows.length) return h + `<div class="panel"><p class="hint">The table fills in as signed cards come in.</p></div><p class="potline">${esc(potLine(c))}</p>`;
+  const bl = compRounds(c).filter(r => blindRound(c, r.n));
+  if (bl.length) h += `<p class="blindline">Round ${bl.map(r => r.n).join(', ')} scores are hidden until your card is in.</p>`;
+  if (!rows.length) return h + `<div class="panel"><p class="hint">${bl.length ? 'Nothing to show yet. Hand in your card and the scores show straight away.' : 'The table fills in as signed cards come in.'}</p></div><p class="potline">${esc(potLine(c))}</p>`;
   h += `<ul class="list">${rows.map(r => `<li><button class="mini-row ${r.pos === 1 ? 'first' : ''} ${r.gid === S.myGid ? 'me' : ''}" data-act="openTable" data-id="${esc(c.id)}"><span class="lb-pos">${r.tied ? 'T' : ''}${r.pos}</span><span class="mini-name">${esc(r.golfer.name)}${r.gid === S.myGid ? ' <small>(you)</small>' : ''}</span><span class="mini-score">${esc(monthText(r, c))}${u ? `<small>${u}</small>` : ''}</span></button></li>`).join('')}</ul>`;
   return h + `<p class="potline">${esc(potLine(c))}</p>`;
 }
@@ -1170,6 +1178,11 @@ function boardHtml(c, lb){
   return h + monthListHtml(c, lb) + (lb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareTable" data-id="${esc(c.id)}">${ICONS.share}Share the table</button>` : '');
 }
 function monthListHtml(c, lb){
+  const rs = compRounds(c); const bl = rs.filter(r => blindRound(c, r.n));
+  const bnote = bl.length ? `<p class="blindline">Round ${bl.map(r => r.n).join(', ')} isn't in this table for you yet: it shows once your card is in.</p>` : '';
+  return bnote + monthListInner(c, lb);
+}
+function monthListInner(c, lb){
   const rs = compRounds(c);
   if (!lb.all.length) return '<div class="empty"><p class="hint">The table fills in as marked cards come in.</p></div>';
   const fin = c.status === 'final';
@@ -1188,7 +1201,13 @@ function monthListHtml(c, lb){
   const note = mixNote + (fin ? '' : `<p class="hint" style="margin-top:10px">Provisional. Only complete cards signed by a marker count. Golfers with fewer than ${compBest(c)} counting cards rank below those with ${compBest(c)}. League points are given each round (${pointsKeyText(c)}). Each golfer's best ${compBest(c)} rounds count, and they stay provisional until the organiser finalises the month.</p>`);
   return `<ul class="list">${head}${rows}${rest}</ul>${note}`;
 }
+function blindNote(c, n){
+  const hid = entriesFor(c.id).filter(e => e.golferId !== S.myGid && cardCounts(c.id, n, e.golferId)).length;
+  const mine = S.myGid ? cardOf(c.id, n, S.myGid) : null;
+  return `<div class="blindbox"><b>Round ${n} scores are hidden until your card is in</b><span>${hid ? `${hid} card${hid === 1 ? ' is' : 's are'} in so far. ` : ''}${cardStarted(mine) ? 'Finish your card (all holes, marker ticked, photo uploaded) and the scores and 2\'s show straight away.' : entryOf(c.id, S.myGid) ? 'Play your round and hand in your card, and the scores and 2\'s show straight away. If you\'re not playing this round, they show when it closes.' : 'They show when the round closes.'}</span></div>`;
+}
 function roundBoardHtml(c, n){
+  if (blindRound(c, n)) { const r = compRounds(c).find(x => x.n === n); return `<p class="hint" style="margin-bottom:10px">Round ${n}${r ? ' · ' + esc(roundLabel(r)) : ''}</p>` + blindNote(c, n); }
   const rb = roundBoard(c, n); const lb = leaderboard(c); const rc = rcfg(c, n); const r = compRounds(c).find(x => x.n === n);
   const info = `<p class="hint" style="margin-bottom:10px">Round ${n}${r ? ' · ' + esc(roundLabel(r)) : ''} · ${esc((FORMATS[rc.format] || FORMATS.stableford).name)} · ${rc.holes.length} holes · ${esc((TEES[rc.tee] || TEES.white).name)} tees</p><p class="hint" style="margin:-6px 0 10px">League points: ${pointsKeyText(c)}. Each golfer's best ${compBest(c)} rounds count; brackets show points that don't. Counts or dropped is for the month total.</p>`;
   const head = `<div class="lb-head"><span>Pos</span><span>Golfer</span><span>Score</span><span>League</span></div>`; const rp = roundPoints(c, n); const mp = monthPoints(c);
@@ -1202,6 +1221,7 @@ function roundBoardHtml(c, n){
 function viewCard(){
   const {cid, round, gid} = S.card; const c = D.comps[cid]; const g = D.golfers[gid];
   if (!c || !g) { S.card = null; return mainHtml(); }
+  if (gid !== S.myGid && blindRound(c, round)) return backBtn('Back', 'closeCard') + `<div class="phead"><span class="avatar">${esc(initials(g.name))}</span><div><h1>${esc(g.name)}</h1><p>Round ${round} · ${esc(c.name)}</p></div></div>` + blindNote(c, round);
   const sc = scoreCard(c, round, gid); const fin = c.status === 'final';
   const mine = gid === S.myGid && !S.isAdmin;
   const W = !fin && canEnter(cid, round, gid);
@@ -3374,12 +3394,15 @@ function twosPanelHtml(x, big){
   let h = `<section class="twos ${big ? 'big' : ''}"><div class="twos-top"><span class="twos-badge" aria-hidden="true">2</span><div class="twos-main"><span class="label">2's club · ${lbl}</span><b class="twos-pot">${euro(x.pot)}</b>
     <small>${x.state === 'upcoming' ? `${euro(fee)} a round to join · ` : ''}${x.carryIn > 0.004 ? `${euro(x.carryIn)} rolled over` : 'Nothing rolled over'}${x.state !== 'upcoming' ? ` · ${x.state === 'played' ? x.paid : x.inCount} in` : ''}${S.isAdmin && x.toConfirm ? ` · ${x.toConfirm} to confirm` : ''}</small></div></div>`;
   if (x.closed && !big && x.r.to >= iso(new Date())) h += `<p class="hint" style="margin:0 0 6px"><b>Closed.</b> The organiser has closed the 2's for this round.</p>`;
-  if (x.winners.length) h += `<p class="twos-win">${x.ace ? (x.state === 'played' ? 'Hole-in-one! Won by ' : 'Hole-in-one! It takes the pot: ') : x.state === 'played' ? 'Won by ' : 'In the 2s so far: '}${esc(twosResult(x))}</p>`;
+  const blind2 = blindRound(x.c, x.r.n);
+  if (blind2 && x.state === 'open') h += `<p class="blindline" style="margin:0 0 6px">This round's 2's show once your own card is in.</p>`;
+  else if (x.winners.length) h += `<p class="twos-win">${x.ace ? (x.state === 'played' ? 'Hole-in-one! Won by ' : 'Hole-in-one! It takes the pot: ') : x.state === 'played' ? 'Won by ' : 'In the 2s so far: '}${esc(twosResult(x))}</p>`;
   if (x.state === 'upcoming') { const L = twosLedger(); const i = L.indexOf(x); const prev = i > 0 ? L.slice(0, i).reverse().find(y => y.state === 'played' && (y.entrants.length || y.closed)) : null;
     if (prev) h += `<p class="hint" style="margin:0 0 6px">Round ${prev.r.n}${prev.c.id !== x.c.id ? ' · ' + esc(prev.c.name) : ''}: ${esc(twosResult(prev))}.</p>`; }
   const myHit = me && x.unpaidHits.find(w => w.gid === me);
-  if (myHit && !S.isAdmin) h += `<p class="twos-warn">${myHit.ps === 'claimed' ? `Your ${esc(twosDesc(myHit))} counts once the organiser confirms your ${euro(fee)}.` : `Your ${esc(twosDesc(myHit))} doesn't count: your ${euro(fee)} wasn't paid before you teed off.`}</p>`;
-  else if (open) h += `<p class="hint">No 2s yet. A gross 2 on any hole wins the pot. If nobody gets one, it all rolls over to the next round.</p>`;
+  if (blind2 && x.state === 'open') {}
+  else if (myHit && !S.isAdmin) h += `<p class="twos-warn">${myHit.ps === 'claimed' ? `Your ${esc(twosDesc(myHit))} counts once the organiser confirms your ${euro(fee)}.` : `Your ${esc(twosDesc(myHit))} doesn't count: your ${euro(fee)} wasn't paid before you teed off.`}</p>`;
+  else if (open && !x.winners.length) h += `<p class="hint">No 2s yet. A gross 2 on any hole wins the pot. If nobody gets one, it all rolls over to the next round.</p>`;
   else if (early) h += `<p class="hint">You can join the next round's 2's now. A gross 2 on any hole wins the pot.</p>`;
   else if (x.state === 'played') h += `<p class="hint">No 2s, so the ${euro(x.pot)} rolled over.</p>`;
   if (me && (open || early) && !S.isAdmin) {
