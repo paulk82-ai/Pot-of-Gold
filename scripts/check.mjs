@@ -17,6 +17,7 @@ for (const cs of comps.docs) {
     const keys = {}; ks.forEach(k => Object.keys(k.scores || {}).forEach(h => { keys[h] = (keys[h] || 0) + 1; }));
     const filled = ks.map(k => Object.values(k.scores || {}).filter(v => v === 'P' || (typeof v === 'number' && v > 0)).length);
     console.log(`  cards round ${n}: ${ks.length} cards; holes filled per card: ${filled.sort((a, b) => a - b).join(',')}; hole keys used: ${JSON.stringify(keys)}; shots set by hand: ${ks.filter(k => k.shots != null).length}`);
+    ks.forEach((k, i) => console.log(`    card ${i + 1}: started ${k.startedAt ? new Date(ms(k.startedAt)).toISOString().slice(0, 16) : '-'} · ${Object.values(k.scores || {}).filter(v => v === 'P' || (typeof v === 'number' && v > 0)).length} holes · marker ${String(k.marker || '').trim() ? 'yes' : 'no'} · signed ${k.signed ? 'yes' : 'no'} · photo ${k.photoAt ? 'yes' : 'no'} · checked ${k.scanned ? 'yes' : 'no'} · twosOnly ${k.twosOnly ? 'yes' : 'no'}`));
   });
   const ents = await cs.ref.collection('entries').count().get(); console.log(`  entries: ${ents.data().count}`);
 }
