@@ -1217,7 +1217,7 @@ function roundBoardHtml(c, n){
   const rows = rb.ranked.map((sc, i) => { const nx = rb.ranked[i + 1]; const cb = nx && !sc.tied && nx.pos !== sc.pos && nx.keys[0] === sc.keys[0] ? cbHtml(sc.golfer.name, nx.golfer.name, cbSteps(sc.keys, nx.keys, sc.rows, 'Whole card'), unitFor(rc.format)) : ''; const row = lb.all.find(r => r.gid === sc.gid); const counts = row && row.countedNs.has(n); const pp = rp[sc.gid] || 0; const lgIn = mp[sc.gid] && mp[sc.gid].counted.has(n); const ptxt = `${pp} pt${pp === 1 ? '' : 's'}`;
     return `<li class="lb-row ${sc.pos === 1 ? 'first' : ''}"><span class="lb-pos">${sc.tied ? 'T' : ''}${sc.pos}</span><button class="lb-name" data-act="openCard" data-cid="${esc(c.id)}" data-round="${n}" data-gid="${esc(sc.gid)}">${esc(sc.golfer.name)}<small>Marker ${esc(markerName(sc.card))}${cardStarted(sc.card) ? ' · started ' + esc(whenText(sc.card.startedAt)) : ''}${sc.onCb ? ' · on countback' : ''}${S.isAdmin && cardCheck(sc) ? ' · <span class="cardpts">⚠ check card</span>' : ''}</small></button><span class="lb-score">${esc(cardValueText(sc))}<small>${unitFor(rc.format)}</small></span><span class="lb-pts"><b>${lgIn ? ptxt : '(' + ptxt + ')'}</b>${counts ? 'counts' : 'dropped'}</span></li>${cb}`; }).join('');
   const rest = rb.rest.map(sc => `<li class="lb-row lb-rest"><span class="lb-pos">–</span><button class="lb-name" data-act="openCard" data-cid="${esc(c.id)}" data-round="${n}" data-gid="${esc(sc.gid)}">${esc(sc.golfer.name)}<small>${esc(cardStatus(sc))}${S.isAdmin && cardCheck(sc) ? ' · <span class="cardpts">⚠ check card</span>' : ''}</small></button><span class="lb-score"></span><span class="lb-pts"></span></li>`).join('');
-  return `${info}<ul class="list">${head}${rows}${rest}</ul>${S.isAdmin && rb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareRound" data-cid="${esc(c.id)}" data-round="${n}">${ICONS.share}Share round ${n} results</button>` : ''}`;
+  return `${info}<ul class="list">${head}${rows}${rest}</ul>${S.isAdmin && rb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareRound" data-cid="${esc(c.id)}" data-round="${n}">${ICONS.share}Share round ${n} results</button><button class="btn block" style="margin-top:8px" data-act="roundReport" data-cid="${esc(c.id)}" data-round="${n}">Round ${n} report for WhatsApp</button>` : ''}`;
 }
 
 /* ----- Scorecard ----- */
@@ -1796,6 +1796,7 @@ function renderSheet(){
     case 'scan': h = sheetScan(); break;
     case 'send': h = sheetSend(); break;
     case 'finish': h = sheetFinish(); break;
+    case 'report': h = sheetReport(); break;
     case 'started': h = sheetStarted(); break;
     case 'upload': h = sheetUpload(); break;
     case 'photoView': { const ph = D.photos[photoPath(S.sheet.cid, S.sheet.round, S.sheet.gid)]; h = ph && ph.img ? `<h3>${esc(gName(S.sheet.gid))} · round ${S.sheet.round}</h3><p class="sub">Photo added ${esc(whenText(ph.at))}</p><img class="photo-full zoomable" src="${esc(ph.img)}" alt="Photo of the signed card"><p class="hint" style="margin-top:8px">Tap the photo to zoom in.</p>` : null; break; }
@@ -2675,6 +2676,40 @@ function roundResultsText(c, n){
   lines.push(appUrl());
   return lines.join('\n');
 }
+// The round report for WhatsApp: the full round table, the 2's, how the holes played, the month table and what's next.
+function roundReportText(c, n){
+  const r = compRounds(c).find(x => x.n === n); if (!r) return ''; const rc = rcfg(c, n); const rb = roundBoard(c, n); const rp = roundPoints(c, n);
+  const u = unitFor(rc.format); const val = sc => `${cardValueText(sc)}${u ? ' ' + u : ''}`; const winter = rc.holes.join() === WINTER.join();
+  const L = [`⛳ *POT OF GOLD · ${c.name}*`, `*Round ${n} results* · ${roundLabel(r)} · ${(FORMATS[rc.format] || {}).short || rc.format} · ${winter ? 'winter holes (1–13 & 18)' : rc.holes.length + ' holes'} · ${rb.ranked.length} card${rb.ranked.length === 1 ? '' : 's'}`, ''];
+  if (!rb.ranked.length) L.push('No cards counted this round.');
+  else { L.push(`🏆 *Round ${n}*`);
+    rb.ranked.forEach((sc, i) => { const nx = rb.ranked[i + 1], pv = rb.ranked[i - 1]; const cb = !sc.tied && ((nx && nx.keys[0] === sc.keys[0]) || (pv && pv.keys[0] === sc.keys[0]));
+      L.push(`${sc.tied ? 'T' : ''}${sc.pos}. ${sc.golfer.name} · ${val(sc)}${cb && (!pv || pv.keys[0] !== sc.keys[0]) ? ' (won countback)' : ''}${rp[sc.gid] != null ? ` · ${rp[sc.gid]} league pt${rp[sc.gid] === 1 ? '' : 's'}` : ''}`); }); }
+  const x = twosOn() ? twosItem(c.id, n) : null;
+  if (x && (x.entrants.length || x.carryIn > 0.004)) { L.push('', `🎯 *2's club* · pot ${euro(x.pot)} · ${x.entrants.length} in`);
+    L.push(x.winners.length ? `${x.ace ? 'Hole-in-one! ' : ''}${x.winners.map(w => twosWho(w, true)).join(', ')}${x.leftover > 0.004 ? ` · ${euro(x.leftover)} rolls on` : ''}` : `No 2s, so ${euro(x.pot)} rolls over to ${compRounds(c).some(y => y.n === n + 1) ? `round ${n + 1}` : 'next month'}.`); }
+  // How the holes played: average Stableford points on each hole from the counting cards (ladies' and men's alike).
+  const cards = rb.ranked.filter(sc => sc.rows.length); if (cards.length >= 3) {
+    const hs = rc.holes.map((h, i) => { const pts = cards.map(sc => sc.rows[i] && sc.rows[i].pts).filter(v => v != null); const gross = cards.map(sc => sc.rows[i] && sc.rows[i].g); const men = cards.filter(sc => !sc.golfer || sc.golfer.gender !== 'L');
+      return {h, par: men.length ? men[0].rows[i].par : cards[0].rows[i].par, avg: pts.reduce((a, v) => a + v, 0) / (pts.length || 1), blobs: pts.filter(v => v === 0).length, birdies: cards.filter(sc => { const rw = sc.rows[i]; return rw && typeof rw.g === 'number' && rw.g < rw.par; }).length}; });
+    const hard = hs.slice().sort((a, b) => a.avg - b.avg || b.blobs - a.blobs)[0], easy = hs.slice().sort((a, b) => b.avg - a.avg || b.birdies - a.birdies)[0];
+    const f1 = v => (Math.round(v * 10) / 10).toFixed(1);
+    L.push('', `📊 *How the course played*`, `Hardest: the ${ord(hard.h)} (par ${hard.par}) · ${f1(hard.avg)} pts on average${hard.blobs ? ` · ${hard.blobs} blob${hard.blobs === 1 ? '' : 's'}` : ''}`, `Easiest: the ${ord(easy.h)} (par ${easy.par}) · ${f1(easy.avg)} pts on average${easy.birdies ? ` · ${easy.birdies} birdie${easy.birdies === 1 ? '' : 's'}` : ''}`);
+    const bird = {}; cards.forEach(sc => sc.rows.forEach(rw => { if (typeof rw.g === 'number' && rw.g < rw.par) bird[sc.gid] = (bird[sc.gid] || 0) + 1; }));
+    const nb = Object.values(bird).reduce((a, v) => a + v, 0); const topB = Object.entries(bird).sort((a, b) => b[1] - a[1])[0];
+    if (nb) L.push(`Birdies or better: ${nb}${topB && topB[1] > 1 ? ` · most: ${gName(topB[0])} (${topB[1]})` : ''}`);
+    const gr = cards.filter(sc => sc.rows.every(rw => typeof rw.g === 'number')).sort((a, b) => a.gross - b.gross)[0]; if (gr) L.push(`Best gross: ${gr.golfer.name} · ${gr.gross} over ${rc.holes.length} holes`); }
+  const lb = leaderboard(c); if (lb.ranked.length) { L.push('', `📈 *${c.name} table after round ${n}*`);
+    lb.ranked.slice(0, 10).forEach(row => L.push(`${row.tied ? 'T' : ''}${row.pos}. ${row.golfer.name}${rankByLeague(c) && row.points != null ? ` · ${row.points} pt${row.points === 1 ? "" : "s"}` : ` · ${row.total}`}`));
+    if (lb.ranked.length > 10) L.push(`…and ${lb.ranked.length - 10} more in the app`); L.push(potLine(c)); }
+  const nx = compRounds(c).find(y => y.n === n + 1);
+  if (nx) L.push('', `📅 *Next: round ${nx.n}* · ${roundLabel(nx)}${payDeadlineOn(c) ? ` · not paid yet? Pay by ${payByText(nx)}` : ''}${twosOn() ? ` · 2's ${euro(twosFee())} before you tee off` : ''}`);
+  else L.push('', `That's the last round of ${c.name}. Final results once the cards are checked.`);
+  L.push('', appUrl()); return L.join('\n');
+}
+function sheetReport(){ const c = D.comps[S.sheet.cid]; if (!c) return null; const t = roundReportText(c, S.sheet.round);
+  return `<h3>Round ${S.sheet.round} report</h3><p class="sub">${esc(c.name)} · ready to post on WhatsApp</p><pre class="report">${esc(t)}</pre>
+    <div class="confirm-actions"><button class="btn" data-act="reportCopy">Copy</button><a class="btn primary" href="${esc(wa(t))}" target="_blank" rel="noopener">${ICONS.share}WhatsApp</a></div>`; }
 function seasonHighlights(season){
   const comps = leagueComps(season); let best = null, wins = {}, twos = {}, played = {};
   comps.forEach(c => compRounds(c).forEach(r => { const rc = rcfg(c, r.n);
@@ -2996,7 +3031,9 @@ const ACT = {
       const cur = D.comps[c.id]; const L = tw ? twosItem(c.id, n) : null;
       const rounds = compRounds(cur).map(y => y.n === n ? Object.assign({}, y, {closedAt: Date.now(), closesWas: y.closes != null ? y.closes : null, closes: be.stamp(new Date())}) : y);
       const data = Object.assign({}, cur, {rounds}); if (L && !L.closed) data.twosClosed = Object.assign({}, cur.twosClosed || {}, {[String(n)]: twosRecord(L)}); delete data.id;
-      if (await put(`comps/${c.id}`, data)) { localSet(`comps/${c.id}`, data); MEMO = {}; render(); toast(`Round ${n} closed.${L ? " The 2's is closed too." : ''}`); } }); },
+      if (await put(`comps/${c.id}`, data)) { localSet(`comps/${c.id}`, data); MEMO = {}; render(); toast(`Round ${n} closed.${L ? " The 2's is closed too." : ''}`); openSheet({type:'report', cid: c.id, round: n}); } }); },
+  roundReport(el){ if (!S.isAdmin) return; openSheet({type:'report', cid: el.dataset.cid, round: Number(el.dataset.round)}); },
+  async reportCopy(){ const c = D.comps[S.sheet.cid]; if (!c) return; try { await navigator.clipboard.writeText(roundReportText(c, S.sheet.round)); toast('Copied. Paste it into WhatsApp.'); } catch (_) { toast("Couldn't copy: press and hold the text to copy it."); } },
   roundReopen(el){ const c = D.comps[el.dataset.cid || S.compId]; const n = Number(el.dataset.round); const r = c && compRounds(c).find(x => x.n === n); if (!S.isAdmin || !r || !r.closedAt) return;
     askConfirm(`Reopen round ${n}?`, `Golfers can start, enter and send cards for round ${n} again until the round ends. The 2's stays closed: reopen it from the 2's club button if you need to.`, 'Reopen', async () => {
       const cur = D.comps[c.id];
