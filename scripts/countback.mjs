@@ -28,7 +28,7 @@ for (const cs of (await db.collection('comps').where('status', '==', 'open').get
       const complete = pts.every(x => x !== null); const marked = (k.signed === true || k.approved === true) && String(k.marker || '').trim();
       const photo = !!(k.photoAt || k.photoOk); const valid = complete && marked && photo && !k.twosOnly;
       const keys = [pts.reduce((a, b) => a + (b || 0), 0)].concat(segs(holes.length).map(n => pts.slice(-n).reduce((a, b) => a + (b || 0), 0)));
-      return { valid, keys, shots };
+      return { valid, keys, shots, pts, gross: holes.map(h => (k.scores || {})[h]), holes };
     }).filter(x => x.valid).sort((a, b) => { for (let i = 0; i < a.keys.length; i++) if (a.keys[i] !== b.keys[i]) return b.keys[i] - a.keys[i]; return 0; });
     if (!rows.length) continue;
     const labels = ['Total'].concat(segs(holes.length).map(n => n === 1 ? 'last hole' : `last ${n}`));
@@ -38,7 +38,8 @@ for (const cs of (await db.collection('comps').where('status', '==', 'open').get
     Object.entries(byTot).filter(([, v]) => v.length > 1).forEach(([t, v]) => {
       const grp = v.map(p => rows[p - 1]); let msg = `  TIE on ${t} pts (positions ${v.join(', ')}): `;
       for (let i = 1; i < labels.length; i++) { const vals = grp.map(x => x.keys[i]); if (new Set(vals).size > 1) { msg += `decided on ${labels[i]} (${vals.join(' v ')})`; break; } if (i === labels.length - 1) msg += 'still level after every step: shared'; }
-      console.log(msg); });
+      console.log(msg);
+      v.forEach(p => { const x = rows[p - 1]; console.log(`     pos ${p}: hole ${x.holes.map((h, i) => `${h}:${x.gross[i]}/${x.pts[i]}`).join(' ')}  (strokes/points)`); }); });
   }
 }
 process.exit(0);
