@@ -199,6 +199,13 @@ service cloud.firestore {
       }
     }
 
+    // Nightly backups, written by scripts/backup.mjs with a service account (which isn't bound by these rules).
+    // Organisers can read them in the app to compare a round with an earlier night and put cards back.
+    match /backups/{bid} {
+      allow read: if isAdmin();
+      match /parts/{pid} { allow read: if isAdmin(); }
+    }
+
     // Reading across all competitions (league table and stats).
     match /{path=**}/entries/{gid} { allow read: if canRead(); }
     match /{path=**}/cards/{cardId} { allow read: if canRead(); }

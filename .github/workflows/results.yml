@@ -1,0 +1,28 @@
+# Round results to golfers' phones (see scripts/results.mjs). The app writes the results when the organiser closes a
+# round; this checks every 15 minutes and sends each round's results once. GitHub can start scheduled runs a little late.
+name: Results
+on:
+  schedule:
+    - cron: '7,22,37,52 * * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: results
+  cancel-in-progress: false
+jobs:
+  send:
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - working-directory: scripts
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12.7.0
+      - name: Send results
+        working-directory: scripts
+        run: node results.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}

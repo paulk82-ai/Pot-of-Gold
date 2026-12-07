@@ -686,11 +686,11 @@ function doRender(){
   const tabs = S.isAdmin ? [['home','Home'],['cards','Cards'],['money','Money'],['table','Table'],['more','More']]
     : [['home','Home'],['table','Table']].concat(S.myGid ? [['me','Me']] : [], [['golfers','Golfers']]);
   if (S.view === 'league') S.view = 'table';
-  if (['admin', 'comps', 'cards', 'money', 'more'].includes(S.view) && !S.isAdmin) S.view = S.view === 'more' ? 'golfers' : 'home';
+  if (['admin', 'comps', 'cards', 'money', 'more', 'ledger', 'backups'].includes(S.view) && !S.isAdmin) S.view = S.view === 'more' ? 'golfers' : 'home';
   if (S.view === 'me' && !S.myGid) S.view = 'home';
   const fresh = inApp && S.loaded.cards ? newActivity() : 0;
   try { if (navigator.setAppBadge) { if (fresh) navigator.setAppBadge(fresh); else navigator.clearAppBadge(); } } catch (_) {}
-  const navOn = S.isAdmin && ['golfers', 'comps', 'admin'].includes(S.view) ? 'more' : S.view;
+  const navOn = S.isAdmin && ['golfers', 'comps', 'admin', 'backups'].includes(S.view) ? 'more' : S.view === 'ledger' ? 'money' : S.view;
   const tc = inApp && S.isAdmin && S.loaded.cards ? cardsToCheck().filter(x => x.sent).length : 0;
   $('#tabsIn').innerHTML = inApp ? tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-v="${k}" ${navOn === k ? 'aria-current="page"' : ''}>${ICONS[k]}<span>${l}</span>${k === 'home' && fresh && !S.isAdmin ? `<i class="tbadge">${fresh > 9 ? '9+' : fresh}</i>` : k === 'cards' && tc ? `<i class="tbadge">${tc > 9 ? '9+' : tc}</i>` : ''}</button>`).join('') : '';
   let html;
@@ -715,6 +715,8 @@ function mainHtml(){
   if (S.view === 'admin') return viewAdmin();
   if (S.view === 'cards') return viewCardsTab();
   if (S.view === 'money') return viewMoney();
+  if (S.view === 'ledger') return viewLedger();
+  if (S.view === 'backups') return viewBackups();
   if (S.view === 'more') return viewMore();
   if (S.view === 'comps') return S.compId ? viewComp() : viewComps();
   return viewHome();
@@ -1410,6 +1412,7 @@ function viewPlayer(){
   const cc = currentComp(); if (cc && (S.isAdmin || p.id === S.myGid)) h += payWarnHtml(cc, p.id);
   if (S.isAdmin && D.pushAll) { const ai = appInfo(p.id);
     h += `<div class="panel row-panel appmark"><p style="margin:0"><b>${ai.app && !ai.marked ? `📱 Using the app${ai.app === 'iphone' ? ' on iPhone' : ai.app === 'android' ? ' on Android' : ''}` : ai.marked ? '📱 Has the app (you marked it)' : 'Not seen in the app yet'}</b><br><small class="hint">${ai.app && !ai.marked ? 'Last opened from the home screen ' + esc(whenText(ai.at)) : ai.marked ? `Marked ${esc(whenText(ai.at))}. It switches to automatic once they open the latest version.` : "Shows by itself once they open the app from their home screen on the latest version. If you know they have it, mark it."}${ai.rem ? ' · 🔔 reminders on' : ''}</small></p>${ai.app && !ai.marked ? '' : `<button class="btn small ${ai.marked ? '' : 'primary'}" data-act="appMark" data-id="${esc(p.id)}" data-v="${ai.marked ? '' : '1'}">${ai.marked ? 'Unmark' : 'Has the app'}</button>`}</div>`; }
+  if (S.isAdmin || p.id === S.myGid) h += mySeasonHtml(p.id) + myMoneyHtml(p.id);
   h += hcpPanel(p.id);
   if (S.isAdmin || p.id === S.myGid) h += myStatsHtml(p.id);
   return h + playerStatsHtml(p, S.isAdmin);
@@ -1525,16 +1528,16 @@ async function recordApp(){
 function appInfo(gid){ const ds = (D.pushAll || []).filter(x => x && x.golferId === gid); const g = D.golfers[gid] || {}; const mk = g.appMark && g.appMark.at ? g.appMark : null;
   const a = ds.map(x => x.prefs || {}).filter(p => p.app).sort((x, y) => (y.appAt || 0) - (x.appAt || 0))[0];
   return {app: a ? a.app : mk ? 'marked' : null, at: a ? a.appAt : mk ? mk.at : null, marked: !a && !!mk, rem: ds.some(x => Array.isArray(x.tokens) && x.tokens.length)}; }
-function pushPrefs(){ return Object.assign({eve: true, nudge: true}, (S.push && S.push.prefs) || {}); }
+function pushPrefs(){ return Object.assign({eve: true, nudge: true, results: true}, (S.push && S.push.prefs) || {}); }
 function pushPanelHtml(){
   if (!vapidKey() || !S.myGid) return '';
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
   let h = `<div class="sec-head"><h2>Reminders on this phone</h2>${pushOnHere() ? '<span class="pill open">On</span>' : ''}</div><div class="panel stack">`;
   if (!pushSupported() || (ios && !standalone)) return h + `<p class="hint" style="margin:0">${ios ? 'On iPhone, add the app to your Home Screen first: tap the Share button in Safari, then <b>Add to Home Screen</b>. Open it from there and turn reminders on here.' : "This browser can't show notifications. Open the app in Chrome, or install it, to get reminders."}</p></div>`;
   if (Notification.permission === 'denied') return h + `<p class="hint" style="margin:0">Notifications are blocked for this app. Allow them in your phone's settings (Settings → Notifications), then come back here.</p></div>`;
-  if (!pushOnHere()) return h + `<p class="hint" style="margin:0">Get a reminder the evening before each round opens (and if your entry still needs paying), and a nudge at 9pm if your card isn't finished or sent.</p><button class="btn primary block" data-act="pushOn">Turn on reminders</button></div>`;
+  if (!pushOnHere()) return h + `<p class="hint" style="margin:0">Get a reminder the evening before each round opens (and if your entry still needs paying), a nudge at 9pm if your card isn't finished or sent, and your result when each round closes.</p><button class="btn primary block" data-act="pushOn">Turn on reminders</button></div>`;
   const pr = pushPrefs(); const tg = (k, t, sub) => `<label class="check toggle"><input type="checkbox" data-pushpref="${k}" ${pr[k] ? 'checked' : ''}><span><b>${t}</b> ${sub}</span></label>`;
-  return h + tg('eve', 'Evening before a round opens.', '7pm: "Round 2 opens tomorrow". Also says if your entry is due that night.') + tg('nudge', 'Card not finished or sent by 9pm.', 'A nudge before the midnight deadline on the day you play.')
+  return h + tg('eve', 'Evening before a round opens.', '7pm: "Round 2 opens tomorrow". Also says if your entry is due that night.') + tg('nudge', 'Card not finished or sent by 9pm.', 'A nudge before the midnight deadline on the day you play.') + tg('results', 'Results when a round closes.', 'Where you finished, your league points and where you stand for the month.')
     + `<button class="textbtn" data-act="pushOff">Turn reminders off on this phone</button></div>`;
 }
 function pushAdminHtml(){
@@ -1550,6 +1553,7 @@ function viewMe(){
   let h = `<div class="phead"><span class="avatar">${esc(initials(p.name))}</span><div><h1>${esc(p.name)}</h1><p>Handicap ${fmtHi(curHcp(p.id))} · ${p.gender === 'L' ? "Ladies'" : "Men's"} card</p></div></div>`;
   const c = currentComp(); if (c) h += payWarnHtml(c, p.id);
   h += installPanelHtml(); if (c) h += meMonthHtml(c);
+  h += mySeasonHtml(p.id) + myMoneyHtml(p.id);
   h += hcpPanel(p.id);
   h += myStatsHtml(p.id);
   h += playerStatsHtml(p, S.isAdmin);
@@ -1699,6 +1703,7 @@ function viewMoney(){
   const owed = prizeList().filter(x => !x.paid).reduce((a, x) => a + (x.amt || 0), 0);
   let h = `<div class="pagehead"><div><span class="eyebrow">${c ? esc(c.name) : 'Organiser'}</span><h1>Money</h1></div><button class="btn small" data-act="lockAdmin">Lock</button></div>`;
   h += `<div class="mtot"><div><b>${euro(paid * fee)}</b><span>entries in${c ? ` · ${paid} of ${es.length}` : ''}</span></div><div><b>${claimed}</b><span>to confirm</span></div><div class="${owed ? 'due' : ''}"><b>${euro(owed)}</b><span>to pay out</span></div></div>`;
+  h += ledgerSummaryHtml();
   h += moneyShortcutsHtml() + chaseHtml(['unpaid', 'notin', 'twos']) + prizesHtml();
   h += `<button class="btn block" style="margin-top:14px" data-act="settingsTab" data-v="money">Fee, prize split, 2's club and credit</button>`;
   return h;
@@ -1713,7 +1718,7 @@ function viewMore(){
   h += grp('People', [row('tab', 'golfers', 'Golfers', `${ps.length}${reqs ? ` · ${reqs} asking to join` : ''}`, reqs), row('settingsTab', 'rules', 'Handicap watch list', `${watchList().length || 'nobody'} to look at`)]);
   h += grp('Months', [row('tab', 'comps', 'Competitions', `${comps.length} month${comps.length === 1 ? '' : 's'}${open ? ` · ${open} running` : ''}`), row('settingsTab', 'rules', 'Rounds, points and handicaps', `${k.rounds} rounds · best ${k.best}`)]);
   h += grp('Money', [row('settingsTab', 'money', 'Entry fee and prizes', `${euro(k.fee)} · ${(k.prize || []).join(' / ')}`), row('settingsTab', 'money', "2's club", k.twosOn ? `${euro(k.twosFee)} a round · on` : 'off'), row('settingsTab', 'money', 'Revolut and credit', k.revtag ? '@' + esc(k.revtag) : 'not set', !k.revtag)]);
-  h += grp('App', [row('settingsTab', 'setup', 'Reminders', 'phone notifications'), row('settingsTab', 'setup', 'Organisers', esc(admins.map(e => { const m = (D.members || {})[e]; return m && m.golferId && D.golfers[m.golferId] ? firstName(D.golfers[m.golferId].name) : e.split('@')[0]; }).join(', ') || 'you')), row('settingsTab', 'setup', 'Admin code, course card and tests', '')]);
+  h += grp('App', [row('settingsTab', 'setup', 'Reminders', 'phone notifications'), row('settingsTab', 'setup', 'Organisers', esc(admins.map(e => { const m = (D.members || {})[e]; return m && m.golferId && D.golfers[m.golferId] ? firstName(D.golfers[m.golferId].name) : e.split('@')[0]; }).join(', ') || 'you')), row('openBackups', '', 'Backups', 'every night · restore and download'), row('settingsTab', 'setup', 'Admin code, course card and tests', '')]);
   return h;
 }
 function viewAdmin(){
@@ -1797,6 +1802,7 @@ function renderSheet(){
     case 'send': h = sheetSend(); break;
     case 'finish': h = sheetFinish(); break;
     case 'report': h = sheetReport(); break;
+    case 'stmt': h = sheetStmt(); break;
     case 'started': h = sheetStarted(); break;
     case 'upload': h = sheetUpload(); break;
     case 'photoView': { const ph = D.photos[photoPath(S.sheet.cid, S.sheet.round, S.sheet.gid)]; h = ph && ph.img ? `<h3>${esc(gName(S.sheet.gid))} · round ${S.sheet.round}</h3><p class="sub">Photo added ${esc(whenText(ph.at))}</p><img class="photo-full zoomable" src="${esc(ph.img)}" alt="Photo of the signed card"><p class="hint" style="margin-top:8px">Tap the photo to zoom in.</p>` : null; break; }
@@ -3030,7 +3036,7 @@ const ACT = {
     askConfirm(`Close round ${n}?`, bits.join(' '), `Close round ${n}`, async () => {
       const cur = D.comps[c.id]; const L = tw ? twosItem(c.id, n) : null;
       const rounds = compRounds(cur).map(y => y.n === n ? Object.assign({}, y, {closedAt: Date.now(), closesWas: y.closes != null ? y.closes : null, closes: be.stamp(new Date())}) : y);
-      const data = Object.assign({}, cur, {rounds}); if (L && !L.closed) data.twosClosed = Object.assign({}, cur.twosClosed || {}, {[String(n)]: twosRecord(L)}); delete data.id;
+      const data = Object.assign({}, cur, {rounds}); if (!cur.test) data.resultsPush = Object.assign({}, cur.resultsPush || {}, {[String(n)]: resultsPushFor(cur, n)}); if (L && !L.closed) data.twosClosed = Object.assign({}, cur.twosClosed || {}, {[String(n)]: twosRecord(L)}); delete data.id;
       if (await put(`comps/${c.id}`, data)) { localSet(`comps/${c.id}`, data); MEMO = {}; render(); toast(`Round ${n} closed.${L ? " The 2's is closed too." : ''}`); openSheet({type:'report', cid: c.id, round: n}); } }); },
   roundReport(el){ if (!S.isAdmin) return; openSheet({type:'report', cid: el.dataset.cid, round: Number(el.dataset.round)}); },
   async reportCopy(){ const c = D.comps[S.sheet.cid]; if (!c) return; try { await navigator.clipboard.writeText(roundReportText(c, S.sheet.round)); toast('Copied. Paste it into WhatsApp.'); } catch (_) { toast("Couldn't copy: press and hold the text to copy it."); } },
@@ -3038,7 +3044,7 @@ const ACT = {
     askConfirm(`Reopen round ${n}?`, `Golfers can start, enter and send cards for round ${n} again until the round ends. The 2's stays closed: reopen it from the 2's club button if you need to.`, 'Reopen', async () => {
       const cur = D.comps[c.id];
       const rounds = compRounds(cur).map(y => { if (y.n !== n) return y; const o = Object.assign({}, y, {closes: y.closesWas != null ? y.closesWas : be.stamp(parseDate(addDays(y.from, 3)))}); delete o.closedAt; delete o.closesWas; return o; });
-      const data = Object.assign({}, cur, {rounds}); delete data.id;
+      const data = Object.assign({}, cur, {rounds}); delete data.id; if (data.resultsPush && data.resultsPush[String(n)]) { data.resultsPush = Object.assign({}, data.resultsPush); delete data.resultsPush[String(n)]; }
       if (await put(`comps/${c.id}`, data)) { localSet(`comps/${c.id}`, data); MEMO = {}; render(); toast(`Round ${n} reopened`); } }); },
   twosClose(el){ const c = D.comps[el.dataset.cid]; const n = Number(el.dataset.round); const x = c && twosItem(c.id, n); if (!x || x.closed || !S.isAdmin) return;
     const out = x.entrants.filter(t => twosIn(t)).filter(t => { const card = cardOf(c.id, n, t.golferId); return !cardCounts(c.id, n, t.golferId) && !(cardStarted(card) && cardLocked(card)); }).length;
@@ -3599,6 +3605,9 @@ document.addEventListener('change', async ev => {
     let v; if (!raw) v = null; else if (/^p$/i.test(raw)) v = 'P'; else { const n = Number(raw); if (!Number.isInteger(n) || n < 1 || n > 20) { toast('Enter a score from 1 to 20, or P for a pick-up.'); renderSheet(); return; } v = n; }
     sh.edits = sh.edits || {}; if ((v === null && was === undefined) || v === was) delete sh.edits[h]; else sh.edits[h] = v; renderSheet(); return; }
   if (t.id === 'season') { S.season = t.value; render(); return; }
+  if (t.id === 'bkDate') { BK.sel = t.value; t.blur(); render(); return; }
+  if (t.id === 'bkComp') { BK.cid = t.value; BK.round = 0; t.blur(); render(); return; }
+  if (t.id === 'bkRound') { BK.round = Number(t.value); t.blur(); render(); return; }
   if (t.id === 'leagueMonth') { S.leagueMonth = t.value; S.boardSel = 'month'; t.blur(); render(); return; }
   if (t.id === 'scanFile' || t.id === 'scanCam') { startScan(t.files); return; }
   if (t.id === 'bulkFile') { const ctx = BULK_CTX; BULK_CTX = null; const files = [...(t.files || [])].slice(0, 30); if (!ctx || !files.length) return;
@@ -3663,6 +3672,307 @@ document.addEventListener('visibilitychange', async () => { if (document.visibil
   if (S.appRecorded && S.appRecordedAt && Date.now() - S.appRecordedAt > 20 * 3600e3) { S.appRecorded = false; } recordApp(); });
 setInterval(() => { if (document.visibilityState === 'visible') checkVersion(); }, 30 * 60e3);
 checkVersion();
+/* ---------- Results to phone ----------
+   When the organiser closes a round, the app writes each golfer's result into the month (comp.resultsPush[n]):
+   their place, points and where they stand for the month, or the winner and next round for anyone who didn't play.
+   scripts/results.mjs (GitHub Actions, every 15 minutes) sends them to phones with notifications on, once. */
+function resultsPushFor(c, n){
+  const rb = roundBoard(c, n); const rp = roundPoints(c, n); const u = unitFor(rcfg(c, n).format); const val = sc => `${cardValueText(sc)}${u ? ' ' + u : ''}`;
+  const lb = leaderboard(c); const mrow = {}; (lb.ranked || []).forEach(r => { mrow[r.gid] = r; });
+  const win = rb.ranked.filter(sc => sc.pos === 1);
+  const winTxt = win.length ? `${win.map(sc => sc.golfer.name).join(' and ')} won with ${val(win[0])}` : 'No cards counted';
+  const x = twosOn() ? twosItem(c.id, n) : null;
+  const tw = x && (x.entrants.length || x.carryIn > 0.004) ? (x.winners.length ? `2's: ${x.winners.map(w => `${gName(w.gid)} ${euro(w.won)}`).join(', ')}` : `No 2s, so ${euro(x.pot)} rolls over`) : '';
+  const nx = compRounds(c).find(y => y.n === n + 1); const nxt = nx ? `Round ${nx.n} is ${roundLabel(nx)}` : `That was the last round of ${c.name}`;
+  const pl = (o, word) => `${o.tied ? 'joint ' : ''}${ord(o.pos)}${word || ''}`;
+  const lp = v => v != null ? `, ${v} league point${v === 1 ? '' : 's'}` : '';
+  const msgs = {};
+  rb.ranked.forEach(sc => { const m = mrow[sc.gid];
+    msgs[sc.gid] = {title: sc.pos === 1 && !sc.tied ? `Round ${n}: you won!` : `Round ${n}: you finished ${pl(sc)} of ${rb.ranked.length}`,
+      body: [`${val(sc)}${lp(rp[sc.gid])}.`, m ? `You're ${pl(m)} in ${c.name}.` : '', sc.pos === 1 ? '' : winTxt + '.', tw ? tw + '.' : ''].filter(Boolean).join(' ')}; });
+  entriesFor(c.id).forEach(e => { if (msgs[e.golferId]) return; const m = mrow[e.golferId];
+    msgs[e.golferId] = {title: `Round ${n} results are in`, body: [winTxt + '.', m ? `You're ${pl(m)} in ${c.name}.` : '', tw ? tw + '.' : '', nxt + '.'].filter(Boolean).join(' ')}; });
+  const all = {title: `${c.name}: round ${n} results`, body: [winTxt + '.', tw ? tw + '.' : '', nx ? `${nxt}. Everyone's welcome.` : ''].filter(Boolean).join(' ')};
+  return {at: Date.now(), msgs, all};
+}
+
+/* ---------- My season (golfer's own page, and the organiser's view of a golfer) ---------- */
+function mySeasonHtml(gid){
+  const season = S.season; const mine = gid === S.myGid;
+  const comps = leagueComps(season).filter(c => entryOf(c.id, gid)); if (!comps.length) return '';
+  const lg = league(season).find(r => r.id === gid);
+  const rounds = []; let birdies = 0, best = null, bestFin = null;
+  comps.forEach(c => {
+    compRounds(c).forEach(r => { if (!cardCounts(c.id, r.n, gid)) return; const sc = scoreCard(c, r.n, gid); const rc = rcfg(c, r.n);
+      rounds.push({c, n: r.n, pts: sc.pts, holes: rc.holes.length, stab: rc.format === 'stableford', lp: roundPoints(c, r.n)[gid]});
+      sc.rows.forEach(x => { if (typeof x.g === 'number' && x.g < x.par) birdies++; });
+      if (rc.format === 'stableford' && (!best || sc.pts / rc.holes.length > best.pts / best.holes)) best = {pts: sc.pts, holes: rc.holes.length, c, n: r.n}; });
+    if (c.status === 'final') { const row = leaderboard(c).ranked.find(x => x.gid === gid); if (row && (!bestFin || row.pos < bestFin.pos)) bestFin = {pos: row.pos, tied: row.tied, c}; } });
+  const tile = (label, v, sub) => `<div><b>${v}</b><span>${label}${sub ? `<small>${sub}</small>` : ''}</span></div>`;
+  let h = `<div class="sec-head"><h2>${mine ? 'My season' : 'Their season'}</h2><span class="hint" style="margin:0">${season === 'all' ? 'All time' : season}</span></div><div class="panel stack season">`;
+  h += `<div class="stiles">${tile('League points', lg ? lg.pts : 0, lg ? ord(lg.pos) + ' overall' : '')}${tile('Best round', best ? best.pts + ' pts' : '–', best ? `${best.holes} holes · ${esc(best.c.name.split(' ')[0])} R${best.n}` : '')}${tile('Birdies or better', birdies, `in ${rounds.length} round${rounds.length === 1 ? '' : 's'}`)}${tile('Best finish', bestFin ? (bestFin.tied ? 'T' : '') + ord(bestFin.pos) : '–', bestFin ? esc(bestFin.c.name) : 'No finished month yet')}</div>`;
+  const R = rounds.filter(x => x.stab).slice(-10);
+  if (R.length >= 2) { const max = Math.max(...R.map(x => x.pts), 1);
+    h += `<div><span class="label">Points each round</span><div class="sbars" role="img" aria-label="Stableford points in each of the last ${R.length} rounds">${R.map(x => `<div class="sbar"><i>${x.pts}</i><span style="height:${Math.max(6, Math.round(x.pts / max * 100))}%"></span><em>${esc(MON3[(parseDate(x.c.date) || new Date()).getMonth()].slice(0, 1))}${x.n}</em></div>`).join('')}</div></div>`; }
+  const recent = comps.slice().reverse().slice(0, 3);
+  h += `<ul class="srows">${recent.map(c => { const row = leaderboard(c).ranked.find(x => x.gid === gid); const mp = (monthPoints(c)[gid] || {}).pts || 0; const fin = c.status === 'final';
+    return `<li><span>${esc(c.name)}${fin ? '' : ' so far'}</span><b>${row ? (row.tied ? 'T' : '') + ord(row.pos) : 'No cards yet'}${mp ? ` · ${mp} league pt${mp === 1 ? '' : 's'}` : ''}${fin && row && row.prize ? ` · won ${euro(row.prize)}` : ''}</b></li>`; }).join('')}</ul>`;
+  return h + `</div>`;
+}
+
+/* ---------- My money: everything a golfer has paid, owes and won ---------- */
+function moneyLines(gid){
+  const L = []; const g = D.golfers[gid]; const tf = twosFee();
+  const cDate = c => { const d = parseDate(c.date); return d ? d.getTime() : 0; };
+  const rDate = (c, n) => { const r = compRounds(c).find(x => x.n === Number(n)); const d = r && parseDate(r.from); return d ? d.getTime() : cDate(c); };
+  Object.values(D.entries).filter(e => e.golferId === gid).forEach(e => { const c = D.comps[e.compId]; if (!c || c.test) return; const ps = payState(e); const fee = compFee(c);
+    L.push({t: cDate(c), what: `${c.name} entry`, amt: fee, kind: ps === 'paid' ? 'paid' : ps === 'claimed' ? 'checking' : 'owe', credit: ps === 'paid' && e.method === 'credit',
+      note: ps === 'paid' ? (METHODS[e.method] || '') : ps === 'claimed' ? 'Says paid, being checked' : '', pay: ps === 'unpaid' && c.status === 'open' ? ['pay', c.id + '/' + gid] : null}); });
+  Object.values(D.twos).filter(t => t.golferId === gid).forEach(t => { const c = D.comps[t.compId]; if (!c || c.test) return; const ps = twosPayState(t); if (ps === 'lapsed' || ps === 'none') return;
+    L.push({t: rDate(c, t.round) + 1, what: `2's · ${c.name} round ${t.round}`, amt: tf, kind: ps === 'paid' ? 'paid' : ps === 'claimed' ? 'checking' : 'owe', credit: ps === 'paid' && (t.paid ? t.method === 'credit' : true),
+      note: ps === 'paid' ? twosMethod(t) : ps === 'claimed' ? 'Says paid, being checked' : '', pay: ps === 'unpaid' ? ['twosPay', `${t.compId}/${t.round}_${gid}`] : null}); });
+  ((g && g.credits) || []).forEach(x => { const a = Number(x.amount) || 0; if (!a) return; L.push({t: Number(x.at) || 0, what: x.type === 'twos' ? "2's credit paid in advance" : 'Monthly credit paid in advance', amt: a, kind: 'paid', note: 'Prepaid credit'}); });
+  prizeList().filter(x => x.gid === gid).forEach(x => { const m = /round (\d+)/.exec(x.what); L.push({t: (m ? rDate(x.c, m[1]) : cDate(x.c)) + 2, what: x.what, amt: x.amt, kind: x.paid ? 'received' : 'due', note: x.paid ? 'Paid to you ' + shortDay(x.paid) : 'On its way'}); });
+  return L.sort((a, b) => b.t - a.t);
+}
+function myMoneyHtml(gid){
+  const L = moneyLines(gid); if (!L.length) return ''; const mine = gid === S.myGid;
+  const sum = f => L.filter(f).reduce((a, x) => a + x.amt, 0);
+  const paidIn = sum(x => x.kind === 'paid' && !x.credit), won = sum(x => x.kind === 'received' || x.kind === 'due'), owe = sum(x => x.kind === 'owe'), chk = sum(x => x.kind === 'checking');
+  const pill = x => x.kind === 'paid' ? `<span class="mpill ok">Paid ${euro(x.amt)}</span>` : x.kind === 'received' ? `<span class="mpill won">Won ${euro(x.amt)}</span>` : x.kind === 'due' ? `<span class="mpill won">Won ${euro(x.amt)}</span>`
+    : x.kind === 'checking' ? `<span class="mpill chk">${euro(x.amt)} · checking</span>` : mine && x.pay ? `<button class="btn small primary" data-act="${x.pay[0]}" data-id="${esc(x.pay[1])}">Pay ${euro(x.amt)}</button>` : `<span class="mpill due">Owes ${euro(x.amt)}</span>`;
+  let h = `<div class="sec-head"><h2>${mine ? 'My money' : 'Their money'}</h2></div><div class="panel stack mymoney">`;
+  if (owe > 0.004) h += `<p class="notebox warn" style="margin:0"><b>${mine ? 'You owe' : 'Owes'} ${euro(owe)}</b>${mine ? ' · pay on Revolut, then tap I\'ve paid.' : ''}</p>`;
+  h += `<div class="stiles two"><div><b>${euro(paidIn)}</b><span>Paid in${chk > 0.004 ? `<small>plus ${euro(chk)} being checked</small>` : ''}</span></div><div><b>${euro(won)}</b><span>Won${sum(x => x.kind === 'due') > 0.004 ? `<small>${euro(sum(x => x.kind === 'due'))} on its way</small>` : ''}</span></div></div>`;
+  const show = S.moneyAll === gid ? L : L.slice(0, 6);
+  h += `<ul class="mlines">${show.map(x => `<li><span><b>${esc(x.what)}</b>${x.note ? `<small>${esc(x.note)}</small>` : ''}</span>${pill(x)}</li>`).join('')}</ul>`;
+  if (L.length > 6 && S.moneyAll !== gid) h += `<button class="textbtn" data-act="moneyAll" data-id="${esc(gid)}">Show all ${L.length}</button>`;
+  const ct = creditText(gid); if (ct) h += `<p class="hint" style="margin:0">Prepaid credit left: ${esc(ct)}</p>`;
+  return h + `</div>`;
+}
+
+/* ---------- Money ledger (organiser) ----------
+   Works out from what's ticked in the app what should be in the organiser's Revolut, and what it's made of. */
+function ledgerData(){
+  const tf = twosFee(); const prizes = prizeList(); const months = [];
+  Object.values(D.comps).filter(c => c && !c.test).sort((a, b) => String(a.date || '').localeCompare(String(b.date || ''))).forEach(c => {
+    const fee = compFee(c); const es = entriesFor(c.id); const paidE = es.filter(e => payState(e) === 'paid');
+    const rounds = compRounds(c).map(r => { const ts = twosFor(c.id, r.n); const p = ts.filter(t => twosPayState(t) === 'paid'); const x = twosItem(c.id, r.n);
+      return {n: r.n, paid: p.length, credit: p.filter(t => t.paid ? t.method === 'credit' : twosByCredit(t)).length, checking: ts.filter(t => twosPayState(t) === 'claimed').length, x}; });
+    const mp = prizes.filter(x => x.c.id === c.id && x.key.startsWith('m_')), tp = prizes.filter(x => x.c.id === c.id && !x.key.startsWith('m_'));
+    const pot = paidE.length * fee; const fin = c.status === 'final'; const prizeTot = mp.reduce((a, x) => a + x.amt, 0);
+    months.push({c, fee, entries: es.length, paidN: paidE.length, byCredit: paidE.filter(e => e.method === 'credit').length, checking: es.filter(e => payState(e) === 'claimed').length, unpaid: es.filter(e => payState(e) === 'unpaid').length,
+      pot, fin, rounds, twosIn: rounds.reduce((a, r) => a + r.paid * tf, 0), twosCash: rounds.reduce((a, r) => a + (r.paid - r.credit) * tf, 0), mp, tp, kitty: fin ? Math.max(0, pot - prizeTot) : 0}); });
+  const gs = Object.values(D.golfers).filter(g => (g.credits || []).length);
+  const creditIn = gs.reduce((a, g) => a + creditIn0(g), 0), creditLeft = gs.reduce((a, g) => a + twosCredit(g.id) + compCredit(g.id), 0);
+  const cashEntries = months.reduce((a, m) => a + (m.paidN - m.byCredit) * m.fee, 0), cashTwos = months.reduce((a, m) => a + m.twosCash, 0);
+  const paidOut = prizes.filter(x => x.paid).reduce((a, x) => a + x.amt, 0), due = prizes.filter(x => !x.paid).reduce((a, x) => a + x.amt, 0);
+  const hold = cashEntries + cashTwos + creditIn - paidOut;
+  const heldOpen = months.filter(m => !m.fin).reduce((a, m) => a + m.pot, 0);
+  const twosHeld = months.reduce((a, m) => a + m.twosIn, 0) - prizes.filter(x => !x.key.startsWith('m_')).reduce((a, x) => a + x.amt, 0);
+  const kitty = months.reduce((a, m) => a + m.kitty, 0);
+  const diff = Math.round((hold - (heldOpen + due + twosHeld + kitty + creditLeft)) * 100) / 100;
+  return {months, creditIn, creditLeft, cashEntries, cashTwos, paidOut, due, hold, heldOpen, twosHeld, kitty, diff, checking: months.reduce((a, m) => a + m.checking * m.fee + m.rounds.reduce((b, r) => b + r.checking * tf, 0), 0)};
+}
+function creditIn0(g){ return (g.credits || []).reduce((a, x) => a + (Number(x.amount) || 0), 0); }
+function ledgerSummaryHtml(){
+  const Lg = ledgerData();
+  return `<button class="ledgerbtn" data-act="openLedger"><span><small>Should be in your Revolut</small><b>${euro(Lg.hold)}</b></span><span><small>Still to pay out</small><b class="${Lg.due > 0.004 ? 'warntext' : ''}">${euro(Lg.due)}</b></span><em>Money ledger ›</em></button>`;
+}
+function statementLines(m){
+  const tf = twosFee(); const L = [];
+  L.push(['Entries in', `${m.paidN} × ${euro(m.fee)}${m.byCredit ? ` (${m.byCredit} from credit)` : ''}`, m.pot]);
+  if (m.checking) L.push([`${m.checking} more say they've paid`, 'not counted until you confirm', null]);
+  if (m.unpaid) L.push([`${m.unpaid} not paid`, '', null]);
+  const last = m.rounds.length - 1;
+  m.rounds.forEach((r, i) => { const x = r.x;
+    if (i === 0 && x && x.carryIn > 0.004) L.push(["2's pot carried in", 'rolled over from last month', x.carryIn]);
+    if (r.paid) L.push([`2's round ${r.n} in`, `${r.paid} × ${euro(tf)}${r.credit ? ` (${r.credit} from credit)` : ''}`, r.paid * tf]);
+    if (x && x.state === 'played') { if (x.winners.length) x.winners.forEach(w => L.push([`2's round ${r.n} · ${gName(w.gid)}`, twosDesc(w), -w.won]));
+      if (x.rolled > 0.004) L.push(i === last ? ["2's pot rolls over", 'to next month', -x.rolled] : [`2's round ${r.n} rolls over`, `${euro(x.rolled)} to round ${r.n + 1}`, null]); } });
+  m.mp.forEach(x => L.push([`${x.what.split(' · ').pop()} · ${gName(x.gid)}`, x.paid ? 'paid ' + shortDay(x.paid) : 'not paid yet', -x.amt]));
+  if (m.kitty > 0.004) L.push(['Kept back (prize split under 100%)', '', null]);
+  if (!m.fin && m.pot) L.push([`Held for ${m.c.name} prizes`, 'paid out when the month is finalised', null]);
+  return L;
+}
+function viewLedger(){
+  if (!S.loaded.adminCode) return '<p class="loading">Loading…</p>';
+  if (!adminUnlocked() || S.changing) return viewLock();
+  const Lg = ledgerData();
+  let h = backBtn('Money', 'toMoney') + `<div class="pagehead"><div><span class="eyebrow">Organiser</span><h1>Money ledger</h1></div></div>`;
+  h += `<div class="mtot two"><div><b>${euro(Lg.hold)}</b><span>should be in your Revolut</span></div><div class="${Lg.due > 0.004 ? 'due' : ''}"><b>${euro(Lg.due)}</b><span>still to pay out</span></div></div>`;
+  h += `<p class="hint">Worked out from every payment you've confirmed and every prize you've ticked as paid. If your Revolut balance for the league is different, a payment or prize hasn't been ticked somewhere.</p>`;
+  const row = (a, b, v, cls) => `<li class="${cls || ''}"><span><b>${a}</b>${b ? `<small>${b}</small>` : ''}</span><em>${v}</em></li>`;
+  h += `<div class="sec-head"><h2>What it's made of</h2></div><ul class="ledger">`;
+  Lg.months.filter(m => !m.fin && m.pot).forEach(m => { h += row(`Held for ${esc(m.c.name)} prizes`, `${m.paidN} paid entries`, euro(m.pot)); });
+  if (Lg.due > 0.004) h += row('Prizes won, not paid yet', 'see Prizes to pay on the Money tab', euro(Lg.due));
+  if (Math.abs(Lg.twosHeld) > 0.004) h += row("2's pot", 'rolling over or this round\'s pot', euro(Lg.twosHeld));
+  if (Lg.creditLeft > 0.004) h += row('Prepaid credit not used yet', "golfers' future entries and 2's", euro(Lg.creditLeft));
+  if (Lg.kitty > 0.004) h += row('Kept back', 'prize split under 100%', euro(Lg.kitty));
+  if (Math.abs(Lg.diff) > 0.004) h += row("Doesn't add up", "usually a payment marked as from credit that the golfer's credit doesn't cover", euro(Lg.diff), 'warnrow');
+  h += row('Total', '', euro(Lg.hold), 'total') + `</ul>`;
+  if (Lg.checking > 0.004) h += `<p class="notebox" style="margin-top:8px">${euro(Lg.checking)} more from golfers who say they've paid isn't counted until you confirm it.</p>`;
+  h += `<div class="sec-head"><h2>All time</h2></div><ul class="ledger">${row('Entries in', 'paid by Revolut or card', euro(Lg.cashEntries))}${row("2's in", 'paid by Revolut or card', euro(Lg.cashTwos))}${Lg.creditIn ? row('Prepaid credit in', '', euro(Lg.creditIn)) : ''}${row('Prizes paid out', 'monthly and 2\'s', '−' + euro(Lg.paidOut))}${row('Balance', '', euro(Lg.hold), 'total')}</ul>`;
+  h += `<div class="sec-head"><h2>Month by month</h2></div>`;
+  Lg.months.slice().reverse().forEach((m, i) => { const L = statementLines(m); const net = L.reduce((a, x) => a + (x[2] || 0), 0);
+    h += `<details class="stmt" ${i === 0 ? 'open' : ''}><summary><span><b>${esc(m.c.name)}</b><small>${m.fin ? 'Finalised' : 'Running'} · ${m.paidN} paid · pot ${euro(m.pot)}</small></span></summary><ul class="ledger">${L.map(x => row(esc(x[0]), esc(x[1]), x[2] == null ? '' : (x[2] < 0 ? '−' : '+') + euro(Math.abs(x[2])))).join('')}${row('Net for the month', m.fin ? 'kept by you after prizes' : 'held until the month is finalised', euro(net), 'total')}</ul>
+      <button class="btn small" data-act="ledgerShare" data-id="${esc(m.c.id)}">${ICONS.share}Share statement</button></details>`; });
+  return h;
+}
+function statementText(c){ const m = ledgerData().months.find(x => x.c.id === c.id); if (!m) return '';
+  const L = statementLines(m); const net = L.reduce((a, x) => a + (x[2] || 0), 0);
+  return [`💶 *Pot of Gold · ${c.name} money*`, ''].concat(L.map(x => `${x[0]}${x[1] ? ` (${x[1]})` : ''}${x[2] == null ? '' : `: ${x[2] < 0 ? '−' : '+'}${euro(Math.abs(x[2]))}`}`), ['', `Net: ${euro(net)}${m.fin ? '' : ' (held for prizes)'}`]).join('\n'); }
+
+/* ---------- Backups (organiser) ----------
+   scripts/backup.mjs (GitHub Actions, every night at 3am) saves everything except card photos into backups/{date}
+   (the data as JSON, split into parts under backups/{date}/parts), keeps 30 nights, and keeps a locked copy with photos
+   outside Firebase. Here the organiser sees the last backup, compares a round with any night's copy, and puts back
+   one card, or a whole round, after seeing the differences. */
+const BK = {listen: null, list: [], loaded: false, err: '', snaps: {}, loading: {}, sel: null, cid: '', round: 0};
+function bkDecode(v, live){
+  if (Array.isArray(v)) return v.map(x => bkDecode(x, live));
+  if (v && typeof v === 'object') { const k = Object.keys(v); if (k.length === 1 && k[0] === '__ts') return live ? be.stamp(new Date(v.__ts)) : v.__ts;
+    const o = {}; k.forEach(x => { o[x] = bkDecode(v[x], live); }); return o; }
+  return v;
+}
+function bkEncode(v){
+  if (Array.isArray(v)) return v.map(bkEncode);
+  if (v && typeof v === 'object') { if (typeof v.toMillis === 'function') return {__ts: v.toMillis()}; const o = {}; Object.keys(v).forEach(x => { o[x] = bkEncode(v[x]); }); return o; }
+  return v;
+}
+function bkWatch(){ if (BK.listen) return; BK.listen = be.watch('backups', docs => { BK.list = docs.map(d => Object.assign({}, d.data, {id: d.id})).sort((a, b) => String(b.id).localeCompare(String(a.id))); BK.loaded = true; BK.err = '';
+  if (!BK.sel && BK.list[0]) BK.sel = BK.list[0].id; render(); }, e => { BK.loaded = true; BK.err = String((e && e.message) || e); render(); }); }
+function bkLoad(id){ if (!id || BK.snaps[id] || BK.loading[id]) return; BK.loading[id] = true;
+  let un = null; un = be.watch(`backups/${id}/parts`, docs => { if (!BK.loading[id]) return; BK.loading[id] = false;
+    try { const json = docs.slice().sort((a, b) => (a.data.i || 0) - (b.data.i || 0)).map(d => d.data.json || '').join(''); BK.snaps[id] = JSON.parse(json); }
+    catch (e) { BK.snaps[id] = {error: "This backup couldn't be read."}; }
+    setTimeout(() => { try { un && un(); } catch (_) {} }, 0); render(); }, () => { BK.loading[id] = false; BK.snaps[id] = {error: "This backup couldn't be opened."}; render(); }); }
+const BK_SKIP = ['id', 'updatedAt', 'updatedBy'];
+function bkSig(o){ if (!o) return ''; const s = v => Array.isArray(v) ? '[' + v.map(s).join(',') + ']' : v && typeof v === 'object' ? '{' + Object.keys(v).filter(k => !BK_SKIP.includes(k)).sort().map(k => k + ':' + s(v[k])).join(',') + '}' : JSON.stringify(v === undefined ? null : v);
+  return s(bkDecode(bkEncode(o), false)); }
+const ROUND_KEEP = ['n', 'from', 'to', 'opens', 'closes', 'closedAt', 'closesWas'];
+function bkRoundSet(r){ const o = {}; Object.keys(r || {}).filter(k => !ROUND_KEEP.includes(k)).sort().forEach(k => { o[k] = r[k]; }); return o; }
+function bkHolesText(r, c){ const hs = r && Array.isArray(r.holes) && r.holes.length ? r.holes : (c && c.holes) || []; return hs.length ? (hs.join() === WINTER.join() ? 'winter holes (1–13 & 18)' : 'holes ' + holeRuns(hs)) : 'the month\'s holes'; }
+function bkCompare(snap, cid, n){
+  const docs = snap.docs || {}; const out = {rows: [], round: null};
+  const pre = `comps/${cid}/cards/${n}_`; const bcards = {};
+  Object.keys(docs).filter(p => p.startsWith(pre) && p.split('/').length === 4).forEach(p => { bcards[p.slice(pre.length)] = docs[p]; });
+  const live = {}; Object.values(D.cards).filter(k => k && k.compId === cid && Number(k.round) === Number(n)).forEach(k => { live[k.golferId] = k; });
+  const c = D.comps[cid]; const bc = docs[`comps/${cid}`];
+  [...new Set(Object.keys(bcards).concat(Object.keys(live)))].forEach(gid => { const b = bcards[gid] ? bkDecode(bcards[gid], false) : null; const l = live[gid] || null;
+    const status = !b ? 'new' : !l ? 'missing' : bkSig(b) === bkSig(l) ? 'same' : 'changed';
+    const sc = k => { if (!k || !c) return ''; const x = scoreCard(c, n, gid, k); return x.filled ? `${x.filled} holes · ${cardValueText(x)}${unitFor(rcfg(c, n).format) ? ' ' + unitFor(rcfg(c, n).format) : ''}` : 'no scores'; };
+    const holes = []; if (b && l) { const bs = b.scores || {}, ls = l.scores || {}; [...new Set(Object.keys(bs).concat(Object.keys(ls)))].sort((x, y) => x - y).forEach(h => { if (String(bs[h] ?? '') !== String(ls[h] ?? '')) holes.push(`${h}: ${ls[h] ?? '–'} now, ${bs[h] ?? '–'} then`); });
+      ['marker', 'signed', 'photoOk', 'hi', 'shots'].forEach(f => { if (JSON.stringify(b[f] ?? null) !== JSON.stringify(l[f] ?? null)) holes.push(`${f === 'photoOk' ? 'checked' : f === 'hi' ? 'handicap' : f}: ${JSON.stringify(l[f] ?? null)} now, ${JSON.stringify(b[f] ?? null)} then`); }); }
+    out.rows.push({gid, status, b, l, now: sc(l), then: sc(b), holes, path: `comps/${cid}/cards/${n}_${gid}`, braw: bcards[gid]}); });
+  out.rows.sort((a, b) => ({changed: 0, missing: 1, new: 2, same: 3}[a.status] - {changed: 0, missing: 1, new: 2, same: 3}[b.status]) || byName(D.golfers[a.gid] || {}, D.golfers[b.gid] || {}));
+  if (bc && c) { const br = (bkDecode(bc, false).rounds || []).find(x => Number(x.n) === Number(n)); const lr = (c.rounds || []).find(x => Number(x.n) === Number(n));
+    if (br && lr) { const same = bkSig(bkRoundSet(br)) === bkSig(bkRoundSet(lr)); out.round = {same, br, lr, dates: br.from !== lr.from || br.to !== lr.to, raw: (bc.rounds || []).find(x => Number(x.n) === Number(n))}; } }
+  return out;
+}
+function viewBackups(){
+  if (!S.loaded.adminCode) return '<p class="loading">Loading…</p>';
+  if (!adminUnlocked() || S.changing) return viewLock();
+  bkWatch();
+  let h = backBtn('More', 'toMore') + `<div class="pagehead"><div><span class="eyebrow">Organiser</span><h1>Backups</h1></div></div>`;
+  h += `<section><div class="sec-head"><h2>Every night</h2></div><div class="panel stack">`;
+  if (!BK.loaded) h += `<p class="hint" style="margin:0">Looking for backups…</p>`;
+  else if (BK.err) h += `<p class="notebox warn" style="margin:0">Backups can't be read yet. The latest firestore.rules need publishing in Firebase.</p>`;
+  else if (!BK.list.length) h += `<p class="hint" style="margin:0">The first backup is taken tonight at 3am. Everything except card photos is saved, and the last 30 nights are kept.</p>${SAMPLE ? '<button class="btn block" data-act="bkSample">Make a sample backup now</button>' : ''}`;
+  else { const last = BK.list[0]; const age = Date.now() - (Number(last.at) || 0); const late = age > 36 * 3600e3;
+    h += `<p class="bkstatus ${late ? 'late' : ''}"><b>${late ? 'Last backup is old' : 'Backed up'}</b><span>${esc(shortDay(Number(last.at)))} at ${esc(whenText(Number(last.at)).split(' ')[1])} · ${Number(last.docs) || 0} records</span></p>
+      <p class="hint" style="margin:0">${BK.list.length} night${BK.list.length === 1 ? '' : 's'} kept (up to 30). Card photos are kept in a separate locked copy outside Firebase.${late ? ' Tonight\'s should run at 3am; if it doesn\'t, tell Claude.' : ''}</p>`; }
+  h += `</div></section>`;
+  if (BK.list.length) {
+    const comps = Object.values(D.comps).filter(c => c && !c.test).sort((a, b) => String(b.date || '').localeCompare(String(a.date || '')));
+    if (!BK.cid || !D.comps[BK.cid]) BK.cid = (currentComp() || comps[0] || {}).id || '';
+    const c = D.comps[BK.cid]; const rs = c ? compRounds(c) : []; if (!rs.some(r => r.n === BK.round)) { const o = rs.slice().reverse().find(r => roundState(r) !== 'upcoming'); BK.round = (o || rs[0] || {}).n || 0; }
+    h += `<section><div class="sec-head"><h2>Put something back</h2></div><div class="panel stack">
+      <p class="hint" style="margin:0">Pick a night, then a round. You'll see every card that's different from that night's copy, and can put back one golfer's card or the whole round. Nothing changes until you tap Restore.</p>
+      <label class="field"><span>Backup from</span><select id="bkDate">${BK.list.map(b => `<option value="${esc(b.id)}" ${BK.sel === b.id ? 'selected' : ''}>${esc(shortDay(Number(b.at)))} ${esc(whenText(Number(b.at)).split(' ')[1])}</option>`).join('')}</select></label>
+      <div class="grid2"><label class="field"><span>Month</span><select id="bkComp">${comps.map(x => `<option value="${esc(x.id)}" ${x.id === BK.cid ? 'selected' : ''}>${esc(x.name)}</option>`).join('')}</select></label>
+      <label class="field"><span>Round</span><select id="bkRound">${rs.map(r => `<option value="${r.n}" ${r.n === BK.round ? 'selected' : ''}>Round ${r.n}</option>`).join('')}</select></label></div>`;
+    const snap = BK.snaps[BK.sel]; bkLoad(BK.sel);
+    if (!snap) h += `<p class="hint" style="margin:0">Opening the backup…</p>`;
+    else if (snap.error) h += `<p class="notebox warn" style="margin:0">${esc(snap.error)}</p>`;
+    else if (c && BK.round) { const cmp = bkCompare(snap, c.id, BK.round); const diff = cmp.rows.filter(r => r.status === 'changed' || r.status === 'missing');
+      if (cmp.round && !cmp.round.same) h += `<div class="bkrow changed"><span><b>Round ${BK.round} settings</b><small>Now: ${esc(bkHolesText(cmp.round.lr, c))}, ${esc(cmp.round.lr.format || c.format || '')}. Then: ${esc(bkHolesText(cmp.round.br, c))}, ${esc(cmp.round.br.format || c.format || '')}.${cmp.round.dates ? ' The dates differ too: change those in the month itself.' : ''}</small></span><button class="btn small" data-act="bkRestoreRound">Restore</button></div>`;
+      if (!cmp.rows.length) h += `<p class="hint" style="margin:0">No cards for round ${BK.round} now or in that backup.</p>`;
+      else if (!diff.length && (!cmp.round || cmp.round.same)) h += `<p class="notebox ok" style="margin:0">Round ${BK.round} is the same as that night's backup${cmp.rows.some(r => r.status === 'new') ? ', apart from cards added since' : ''}.</p>`;
+      h += cmp.rows.filter(r => r.status !== 'same').map(r => `<div class="bkrow ${r.status}"><span><b>${esc(gName(r.gid))}</b><small>${r.status === 'missing' ? `Gone now. Then: ${esc(r.then)}` : r.status === 'new' ? `Added since. Now: ${esc(r.now)}` : `Now: ${esc(r.now)}. Then: ${esc(r.then)}`}</small>${r.holes.length ? `<small class="bkholes">${esc(r.holes.slice(0, 6).join(' · '))}${r.holes.length > 6 ? ' …' : ''}</small>` : ''}</span>${r.status === 'new' ? '' : `<button class="btn small" data-act="bkRestoreCard" data-id="${esc(r.gid)}">Restore</button>`}</div>`).join('');
+      const same = cmp.rows.filter(r => r.status === 'same').length; if (same) h += `<p class="hint" style="margin:0">${same} card${same === 1 ? ' is' : 's are'} the same as the backup.</p>`;
+      if (diff.length > 1 || (diff.length && cmp.round && !cmp.round.same)) h += `<button class="btn primary block" data-act="bkRestoreAll">Restore round ${BK.round} as it was</button>`; }
+    h += `</div></section>`;
+  }
+  h += `<section><div class="sec-head"><h2>Download</h2></div><div class="panel stack"><p class="hint" style="margin:0">A copy of everything as it is now, to keep on your phone or computer.</p>
+    <button class="btn block" data-act="dlSheet">Download as a spreadsheet</button><button class="btn block" data-act="dlJson">Download the full copy (for restoring)</button></div></section>`;
+  return h;
+}
+async function bkWriteCards(rows, roundFix){
+  const c = D.comps[BK.cid]; const ops = rows.map(r => ({path: r.path, data: Object.assign(bkDecode(r.braw, true), {updatedAt: Date.now(), updatedBy: S.user.uid})}));
+  if (roundFix && c) { const data = Object.assign({}, c); delete data.id; const keepLive = ROUND_KEEP;
+    data.rounds = (c.rounds || []).map(x => { if (Number(x.n) !== Number(BK.round)) return x; const b = bkDecode(roundFix, true); const o = {}; keepLive.forEach(k => { if (x[k] !== undefined) o[k] = x[k]; }); Object.keys(b).filter(k => !keepLive.includes(k)).forEach(k => { o[k] = b[k]; }); return o; });
+    ops.push({path: `comps/${c.id}`, data}); }
+  try { await be.batch(ops); MEMO = {}; render(); return true; } catch (e) { toast(errText(e)); return false; }
+}
+
+/* ---------- Downloads: a spreadsheet of everything, and a full copy ---------- */
+function loadXLSX(){ if (window.XLSX) return Promise.resolve(window.XLSX);
+  return new Promise((ok, no) => { const s = document.createElement('script'); s.src = 'https://cdnjs.cloudflare.com/ajax/libs/xlsx/0.18.5/xlsx.full.min.js'; s.onload = () => ok(window.XLSX); s.onerror = () => no(new Error('load')); document.head.appendChild(s); }); }
+function dlBlob(blob, name){ const u = URL.createObjectURL(blob); const a = document.createElement('a'); a.href = u; a.download = name; document.body.appendChild(a); a.click(); a.remove(); setTimeout(() => URL.revokeObjectURL(u), 60000); }
+function sheetRows(){
+  const comps = Object.values(D.comps).filter(c => c && !c.test).sort((a, b) => String(a.date || '').localeCompare(String(b.date || '')));
+  const golfers = Object.values(D.golfers).sort(byName).map(g => ({Golfer: g.name, Handicap: curHcp(g.id), Card: g.gender === 'L' ? "Ladies'" : "Men's"}));
+  const months = comps.map(c => { const st = compStats(c); return {Month: c.name, Starts: c.date, Status: c.status, Fee: st.fee, Entries: st.entries, Paid: st.paid, Pot: st.pot}; });
+  const entries = []; comps.forEach(c => entriesFor(c.id).sort((a, b) => byName(D.golfers[a.golferId], D.golfers[b.golferId])).forEach(e => { const ps = payState(e); entries.push({Month: c.name, Golfer: gName(e.golferId), Payment: ps === 'paid' ? 'Paid' : ps === 'claimed' ? 'Says paid' : 'Not paid', How: ps === 'paid' ? (METHODS[e.method] || '') : ''}); }));
+  const cards = []; comps.forEach(c => compRounds(c).forEach(r => { const rc = rcfg(c, r.n); Object.values(D.cards).filter(k => k && k.compId === c.id && Number(k.round) === r.n && D.golfers[k.golferId]).sort((a, b) => byName(D.golfers[a.golferId], D.golfers[b.golferId])).forEach(k => {
+    const sc = scoreCard(c, r.n, k.golferId); const o = {Month: c.name, Round: r.n, Golfer: gName(k.golferId), Format: rc.format, Holes: rc.holes.length, Handicap: k.hi ?? '', Shots: sc.total ?? '', Marker: k.marker || '', Signed: k.signed ? 'Yes' : 'No', Counts: cardCounts(c.id, r.n, k.golferId) ? 'Yes' : 'No', Score: sc.filled ? cardValueText(sc) : '', Points: rc.format === 'stableford' ? sc.pts : '', Gross: sc.complete ? sc.gross : ''};
+    for (let h = 1; h <= 18; h++) o['H' + h] = (k.scores || {})[h] ?? ''; cards.push(o); }); }));
+  const twos = []; Object.values(D.twos).filter(t => D.comps[t.compId] && !D.comps[t.compId].test && D.golfers[t.golferId]).sort((a, b) => String(D.comps[a.compId].date).localeCompare(String(D.comps[b.compId].date)) || a.round - b.round).forEach(t => twos.push({Month: D.comps[t.compId].name, Round: t.round, Golfer: gName(t.golferId), Payment: ({paid: 'Paid', claimed: 'Says paid', unpaid: 'Not paid', lapsed: 'Not paid (not in)'})[twosPayState(t)] || ''}));
+  const prizes = prizeList().map(x => ({Prize: x.what, Golfer: gName(x.gid), Amount: x.amt, Paid: x.paid ? shortDay(x.paid) : 'Not yet'}));
+  const ledger = []; ledgerData().months.forEach(m => statementLines(m).forEach(x => ledger.push({Month: m.c.name, Line: x[0], Detail: x[1], Amount: x[2] == null ? '' : x[2]})));
+  return {Golfers: golfers, Months: months, Entries: entries, Cards: cards, "2's": twos, Prizes: prizes, Ledger: ledger};
+}
+function fullCopy(){
+  const docs = {}; const put1 = (p, o) => { const d = Object.assign({}, o); delete d.id; docs[p] = bkEncode(d); };
+  Object.values(D.golfers).forEach(g => put1('golfers/' + g.id, g)); Object.values(D.comps).forEach(c => put1('comps/' + c.id, c));
+  Object.entries(D.entries).forEach(([k, e]) => put1(`comps/${k.split('/')[0]}/entries/${k.split('/')[1]}`, e));
+  Object.entries(D.cards).forEach(([k, e]) => put1(`comps/${k.split('/')[0]}/cards/${k.split('/')[1]}`, e));
+  Object.entries(D.twos).forEach(([k, e]) => put1(`comps/${k.split('/')[0]}/twos/${k.split('/')[1]}`, e));
+  if (D.settings) put1('config/settings', D.settings); if (D.admins) put1('config/admins', D.admins);
+  Object.entries(D.members || {}).forEach(([k, m]) => put1('members/' + k, m)); Object.entries(D.requests || {}).forEach(([k, m]) => put1('requests/' + k, m));
+  return {v: 1, at: Date.now(), from: 'app', docs};
+}
+
+function sheetStmt(){ const c = D.comps[S.sheet.cid]; if (!c) return null; const t = statementText(c);
+  return `<h3>${esc(c.name)} statement</h3><p class="sub">Money in and out for the month</p><pre class="report">${esc(t)}</pre>
+    <div class="confirm-actions"><button class="btn" data-act="stmtCopy">Copy</button><a class="btn primary" href="${esc(wa(t))}" target="_blank" rel="noopener">${ICONS.share}WhatsApp</a></div>`; }
+Object.assign(ACT, {
+  moneyAll(el){ S.moneyAll = el.dataset.id; render(); },
+  openLedger(){ S.view = 'ledger'; top(); render(); },
+  toMoney(){ S.view = 'money'; top(); render(); },
+  openBackups(){ S.view = 'backups'; top(); render(); },
+  ledgerShare(el){ openSheet({type: 'stmt', cid: el.dataset.id}); },
+  async stmtCopy(){ const c = D.comps[S.sheet && S.sheet.cid]; if (!c) return; try { await navigator.clipboard.writeText(statementText(c)); toast('Copied.'); } catch (_) { toast("Couldn't copy: press and hold the text to copy it."); } },
+  bkSample(){ if (SAMPLE && be._backupNow) { be._backupNow(); toast('Sample backup made.'); } },
+  bkRestoreCard(el){ const snap = BK.snaps[BK.sel]; if (!snap || snap.error) return; const r = bkCompare(snap, BK.cid, BK.round).rows.find(x => x.gid === el.dataset.id); if (!r || !r.braw) return;
+    const b = BK.list.find(x => x.id === BK.sel) || {};
+    askConfirm(`Restore ${gName(r.gid)}'s card?`, `Round ${BK.round} goes back to how it was in the backup from ${shortDay(Number(b.at))}: ${r.then}.${r.status === 'changed' ? ` Now it's ${r.now}.` : ''}`, 'Restore', async () => {
+      if (await bkWriteCards([r])) toast(`${firstName(gName(r.gid))}'s card restored.`); }); },
+  bkRestoreRound(){ const snap = BK.snaps[BK.sel]; if (!snap || snap.error) return; const cmp = bkCompare(snap, BK.cid, BK.round); if (!cmp.round || cmp.round.same) return;
+    askConfirm(`Restore round ${BK.round}'s settings?`, `The holes, format and tee for round ${BK.round} go back to how they were in the backup. Cards aren't changed.`, 'Restore', async () => {
+      if (await bkWriteCards([], cmp.round.raw)) toast(`Round ${BK.round} settings restored.`); }); },
+  bkRestoreAll(){ const snap = BK.snaps[BK.sel]; if (!snap || snap.error) return; const cmp = bkCompare(snap, BK.cid, BK.round);
+    const rows = cmp.rows.filter(r => (r.status === 'changed' || r.status === 'missing') && r.braw); const fixR = cmp.round && !cmp.round.same ? cmp.round.raw : null;
+    const added = cmp.rows.filter(r => r.status === 'new').length;
+    askConfirm(`Restore round ${BK.round} as it was?`, `${rows.length} card${rows.length === 1 ? '' : 's'}${fixR ? ' and the round settings' : ''} go back to how they were in the backup.${added ? ` ${added} card${added === 1 ? '' : 's'} added since ${added === 1 ? 'is' : 'are'} left as ${added === 1 ? 'it is' : 'they are'}.` : ''}`, 'Restore', async () => {
+      if (await bkWriteCards(rows, fixR)) toast(`Round ${BK.round} restored.`); }); },
+  async dlSheet(){ toast('Making the spreadsheet…'); try { const X = await loadXLSX(); const R = sheetRows(); const wb = X.utils.book_new();
+      Object.entries(R).forEach(([name, rows]) => X.utils.book_append_sheet(wb, X.utils.json_to_sheet(rows.length ? rows : [{'': 'Nothing yet'}]), name));
+      X.writeFile(wb, `Pot-of-Gold-${iso(new Date())}.xlsx`); } catch (e) { toast("Couldn't make the spreadsheet. Check you're online and try again."); } },
+  dlJson(){ dlBlob(new Blob([JSON.stringify(fullCopy())], {type: 'application/json'}), `Pot-of-Gold-copy-${iso(new Date())}.json`); toast('Full copy downloaded.'); }
+});
+
 const hv = (location.hash || '').slice(1); if (['home','table','me','comps','golfers','admin'].includes(hv)) S.view = hv; else if (hv === 'league') S.view = 'table';
 window.__rgc = {S, D, watchList, myStats, curHcp, hcpLedger, hcpRules, scoreCard, leaderboard, roundBoard, roundPoints, league, allocShots, checkVersion, twosLedger, cardCounts, startedRounds, rcfg};
 boot();

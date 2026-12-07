@@ -851,6 +851,45 @@ img.zoomable{cursor:zoom-in}
 .blindbox{display:flex;flex-direction:column;gap:6px;padding:16px;border-radius:12px;background:var(--card);border:1px dashed var(--line);margin:0 0 12px} .blindbox b{font-size:16px} .blindbox span{color:var(--muted);line-height:1.45;font-size:14px}
 .blindline{margin:0 0 10px;padding:8px 12px;border-radius:8px;background:var(--tint);font-size:13px;font-weight:600;color:var(--fairway)}
 .report{white-space:pre-wrap;word-break:break-word;font:14px/1.5 ui-monospace,SFMono-Regular,Menlo,monospace;background:var(--tint);border-radius:10px;padding:12px;margin:0 0 12px;max-height:55vh;overflow:auto}
+
+/* My season, my money, money ledger, backups */
+.season .stiles,.mymoney .stiles{display:grid;grid-template-columns:repeat(2,minmax(0,1fr));gap:8px}
+.stiles>div{background:var(--tint);border-radius:10px;padding:10px;display:flex;flex-direction:column;gap:2px;min-width:0}
+.stiles b{font-family:var(--display);font-stretch:70%;font-weight:800;font-size:26px;line-height:1}
+.stiles span{font-size:12px;color:var(--muted);line-height:1.25} .stiles small{display:block;font-size:11px;opacity:.9;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.sbars{display:flex;align-items:flex-end;gap:6px;height:96px;margin-top:6px;border-bottom:1px solid var(--line);padding-top:16px}
+.sbar{flex:1;height:100%;display:flex;flex-direction:column;justify-content:flex-end;align-items:center;position:relative;min-width:0}
+.sbar span{display:block;width:100%;max-width:28px;background:var(--fairway);border-radius:4px 4px 0 0}
+.sbar i{font-style:normal;font-size:11px;font-weight:700;color:var(--ink);margin-bottom:2px}
+.sbar em{position:absolute;bottom:-18px;font-style:normal;font-size:11px;color:var(--muted)}
+.season .sbars{margin-bottom:18px}
+.srows,.mlines,.ledger{list-style:none;margin:0;padding:0}
+.srows li,.mlines li,.ledger li{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:8px 0;border-top:1px solid var(--tint);font-size:14px}
+.srows li span{color:var(--muted)} .srows li b{text-align:right}
+.mlines li>span,.ledger li>span{display:flex;flex-direction:column;min-width:0} .mlines small,.ledger small{font-size:12px;color:var(--muted)}
+.mlines li b{font-weight:600}
+.mpill{flex:none;font-size:12px;font-weight:700;padding:3px 9px;border-radius:99px;white-space:nowrap}
+.mpill.ok{background:color-mix(in srgb,var(--fairway) 15%,transparent);color:var(--fairway)}
+.mpill.won{background:var(--gold-bg);color:var(--gold)}
+.mpill.chk{background:var(--tint);color:var(--muted)}
+.mpill.due{background:var(--warn-bg);color:var(--warn)}
+.notebox.warn{background:var(--warn-bg);color:var(--warn)}
+.mtot.two{grid-template-columns:repeat(2,minmax(0,1fr))}
+.ledgerbtn{display:grid;grid-template-columns:1fr 1fr;gap:4px 10px;width:100%;text-align:left;background:var(--card);border:1px solid var(--line);border-radius:12px;padding:12px 14px;margin:0 0 16px;font:inherit;color:inherit;cursor:pointer}
+.ledgerbtn span{display:flex;flex-direction:column} .ledgerbtn small{font-size:12px;color:var(--muted)} .ledgerbtn b{font-family:var(--display);font-stretch:70%;font-weight:800;font-size:24px}
+.ledgerbtn em{grid-column:1/-1;font-style:normal;font-size:13px;font-weight:700;color:var(--fairway)}
+.ledger{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:0 12px}
+.ledger li:first-child{border-top:0} .ledger li em{font-style:normal;font-weight:700;white-space:nowrap}
+.ledger li.total{font-weight:700} .ledger li.total b{font-weight:800} .ledger li.warnrow em,.ledger li.warnrow b{color:var(--warn)}
+.stmt{background:var(--card);border:1px solid var(--line);border-radius:12px;padding:10px 12px;margin-bottom:10px}
+.stmt summary{cursor:pointer;list-style:none} .stmt summary::-webkit-details-marker{display:none}
+.stmt summary span{display:flex;flex-direction:column} .stmt summary small{font-size:12px;color:var(--muted)}
+.stmt .ledger{border:0;padding:0;margin:8px 0 10px}
+.bkstatus{display:flex;flex-direction:column;gap:2px;margin:0;padding:10px 12px;border-radius:10px;background:color-mix(in srgb,var(--fairway) 14%,transparent)}
+.bkstatus span{font-size:13px;color:var(--muted)} .bkstatus.late{background:var(--warn-bg)} .bkstatus.late b{color:var(--warn)}
+.bkrow{display:flex;justify-content:space-between;align-items:center;gap:10px;padding:10px 12px;border-radius:10px;background:var(--tint)}
+.bkrow>span{display:flex;flex-direction:column;min-width:0;gap:2px} .bkrow small{font-size:12px;color:var(--muted)}
+.bkrow.changed,.bkrow.missing{background:var(--warn-bg)} .bkrow .bkholes{font-family:ui-monospace,monospace;font-size:11px}
 </style>
 </head>
 <body>

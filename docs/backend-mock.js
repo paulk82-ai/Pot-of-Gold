@@ -146,6 +146,15 @@ export async function init(cfg){
       if (window.__mockScan) return JSON.stringify(window.__mockScan(promptText));
       return JSON.stringify({ golfers: [], notes: 'Sample mode does not read real photos.' });
     },
+    // Sample mode only: what the nightly backup job does, from this phone's sample data.
+    _backupNow(){
+      const docs = {}; Object.keys(store).filter(p => !/^(backups|push|pushLog)\//.test(p) && !/\/photos\//.test(p)).forEach(p => { docs[p] = store[p]; });
+      const d = new Date(); const id = d.toISOString().slice(0, 10); const json = JSON.stringify({ v: 1, at: d.getTime(), docs });
+      const parts = []; for (let i = 0; i < json.length; i += 200000) parts.push(json.slice(i, i + 200000));
+      store[`backups/${id}`] = { at: d.getTime(), date: id, docs: Object.keys(docs).length, parts: parts.length, bytes: json.length };
+      parts.forEach((t, i) => { store[`backups/${id}/parts/${String(i).padStart(3, '0')}`] = { i, json: t }; });
+      persist(); fire(`backups/${id}`); parts.forEach((_, i) => fire(`backups/${id}/parts/${String(i).padStart(3, '0')}`));
+    },
     _seed(data){ store = data; persist(); Object.keys(store).forEach(fire); },
     _store: () => store
   };

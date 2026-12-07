@@ -234,6 +234,24 @@ To fix a mistake, tap **Edit** next to the golfer. You'll see every payment reco
 - Golfers see what's left on their profile and on Home. You see everyone's balance under More → Revolut and credit.
 - When a golfer is on the last of their credit, their Home page says so: "This is your last week's credit for the 2's" or "This is your last month's credit", with a reminder to pay you again.
 
+## Results to phones
+
+When you close a round, every golfer with notifications on gets their result within about 15 minutes: where they finished, their league points and where they stand for the month. Golfers in the month who didn't play get the winner and the next round's dates; anyone else gets the winner and an invitation. Each round is sent once. Reopening a round before it's sent cancels it; closing it again sends the new result. Golfers can turn these off on their Me page. Sent by `scripts/results.mjs` (`.github/workflows/results.yml`).
+
+## My season and My money
+
+Each golfer's Me page shows **My season** (league points, best round, birdies, best finish, points each round and the last few months) and **My money** (every entry and 2's paid, prepaid credit, and every prize won, with "on its way" until you tick it paid). Anything owed has a Pay button. Organisers see both on a golfer's page.
+
+## Money ledger
+
+**Money → Money ledger** works out what should be in your Revolut from every payment you've confirmed and every prize you've ticked as paid, and what it's made of: the running month's pot, prizes not paid yet, the 2's pot, unused prepaid credit. If your Revolut balance is different, a payment or prize hasn't been ticked. Each month has a statement you can share.
+
+## Backups
+
+Every night at 3am, `scripts/backup.mjs` (`.github/workflows/backup.yml`) saves everything except card photos into Firestore (`backups/`), keeping the last 30 nights. A second, encrypted copy with the photos is kept as a GitHub Actions artifact for 30 days; `scripts/backup-decrypt.mjs` opens it with the Firebase service account key.
+
+**More → Backups** shows the last backup. Pick a night, a month and a round to see every card that differs from that night's copy (and the round's holes or format), then put back one golfer's card or the whole round. Nothing changes until you tap Restore; cards added since are left alone. You can also download everything as a spreadsheet, or a full copy.
+
 ## Updates
 
 When a new version is put online, phones that have the app open show **A new version of the app is ready → Update now**. Otherwise they pick it up the next time the app is opened.
@@ -256,3 +274,6 @@ When a new version is put online, phones that have the app open show **A new ver
 | `docs/sw.js`, `docs/manifest.webmanifest`, `docs/icons/` | Install and offline support |
 | `firestore.rules` | Security rules for Firestore |
 | `scripts/notify.mjs`, `.github/workflows/reminders.yml` | Golfers' phone reminders, sent each evening by GitHub |
+| `scripts/results.mjs`, `.github/workflows/results.yml` | Round results to golfers' phones when a round is closed |
+| `scripts/backup.mjs`, `.github/workflows/backup.yml` | Nightly backup (restore in the app under More → Backups) |
+| `scripts/rules-publish.mjs`, `.github/workflows/rules-publish.yml` | Publishes `firestore.rules` to Firebase (run by hand) |

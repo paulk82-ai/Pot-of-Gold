@@ -1,0 +1,35 @@
+# Nightly backup (see scripts/backup.mjs): a copy in Firestore the organisers can restore from in the app (last 30 nights),
+# and a locked (encrypted) full copy with card photos kept here as an artifact for 30 days. 3am Irish winter time.
+name: Backup
+on:
+  schedule:
+    - cron: '0 3 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: backup
+  cancel-in-progress: false
+jobs:
+  backup:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - working-directory: scripts
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12.7.0
+      - name: Back up
+        working-directory: scripts
+        run: node backup.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+      - name: Keep the locked copy
+        uses: actions/upload-artifact@v4
+        with:
+          name: backup
+          path: scripts/out/*.bin
+          retention-days: 30
+          if-no-files-found: ignore
