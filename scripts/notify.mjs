@@ -57,7 +57,7 @@ for (const cs of compsSnap.docs) {
   if (mode === 'eve') {
     const r = rounds.find(x => x.from === addDays(today, 1)); if (!r) continue;
     const E = new Map((await cs.ref.collection('entries').get()).docs.map(d => [d.id, d.data()]));
-    byGolfer.forEach((o, gid) => { if (o.prefs.eve === false || gid.startsWith('uid:')) return; const e = E.get(gid);
+    byGolfer.forEach((o, gid) => { if (gid.startsWith('uid:')) return; const e = E.get(gid);
       const unpaid = e && !e.paid && !e.claimed && !(e.letPlay && e.letPlay[String(r.n)]) && c.payDeadline !== false;
       const body = !e ? `${c.name}: round ${r.n} is on ${nice(r.from)}. Not entered yet? €${fee(c)} covers the month, and your best rounds count.`
         : unpaid ? `Your €${fee(c)} entry isn't paid. Pay by midnight tonight to play round ${r.n}, then tap I've paid in the app.`
@@ -69,7 +69,7 @@ for (const cs of compsSnap.docs) {
     const holes = (Array.isArray(r.holes) && r.holes.length ? r.holes : c.holes || []).length || 18;
     const photoReq = settings.photoRequired !== false;
     const cards = await cs.ref.collection('cards').where('round', '==', r.n).get();
-    cards.docs.forEach(d => { const k = d.data(); const o = byGolfer.get(k.golferId); if (!o || o.prefs.nudge === false) return;
+    cards.docs.forEach(d => { const k = d.data(); const o = byGolfer.get(k.golferId); if (!o) return;
       if (!k.startedAt || dayOf(new Date(ms(k.startedAt))) !== today) return;           // started today
       if (k.deadline && ms(k.deadline) < now.getTime()) return;                         // already locked
       const filled = Object.values(k.scores || {}).filter(v => v === 'P' || (typeof v === 'number' && v > 0)).length;

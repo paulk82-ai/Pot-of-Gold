@@ -2,7 +2,7 @@
 // When the organiser closes a round, the app writes each golfer's result into the month (comps/{id}.resultsPush[round]):
 // a message for everyone in the month (where they finished, or the winner if they didn't play) and one for anyone else.
 // Run by .github/workflows/results.yml every 15 minutes; each round is sent once (pushLog/results_{comp}_{round}).
-// Golfers can turn these off on their Me page (push/{uid}.prefs.results). Logs show counts only: the repository is public.
+// Notifications are on for everyone in the league (no opt-out in the app). Logs show counts only: the repository is public.
 import { initializeApp, cert } from 'firebase-admin/app';
 import { getFirestore, FieldValue } from 'firebase-admin/firestore';
 import { getMessaging } from 'firebase-admin/messaging';
@@ -33,7 +33,7 @@ let sent = 0, failed = 0, people = 0; const dead = new Set();
 for (const d of due) {
   // Mark it first, so a slow or repeated run can never send the same round twice.
   await d.log.set({ at: Date.now(), kind: 'results', comp: d.cid, round: Number(d.n) });
-  for (const [gid, o] of byGolfer) { if (o.prefs.results === false) continue;
+  for (const [gid, o] of byGolfer) {
     const m = (d.r.msgs && d.r.msgs[gid]) || d.r.all; if (!m || !m.title) continue; people++;
     const res = await fcm.sendEachForMulticast({ tokens: o.tokens, webpush: { headers: { Urgency: 'normal', TTL: '86400' }, data: { title: String(m.title), body: String(m.body || ''), tag: `results-${d.cid}-${d.n}`, url: APP }, fcmOptions: { link: APP } } });
     res.responses.forEach((x, i) => { if (x.success) sent++; else { failed++; const code = x.error && x.error.code;

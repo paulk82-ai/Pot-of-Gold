@@ -172,12 +172,12 @@ Golfers see one **Your next step** card at the top of Home: the single thing to 
 
 ## Golfers' phone reminders
 
-Golfers can turn on reminders from their **Me** page (on iPhone, the app has to be added to the Home Screen first). Then:
+Notifications are on for everyone in the league, with no off switch in the app. Until a golfer allows them on their phone, their Home page shows a **Turn on notifications** notice that doesn't go away (on iPhone, the app has to be added to the Home Screen first). A phone's own settings can still block them; the notice then explains how to allow them again. Golfers get:
 
 - **7pm the evening before each round:** "Round 2 opens tomorrow". Anyone whose entry isn't paid gets "Round 2 tomorrow: entry due tonight" instead. Golfers who haven't entered are told the round is on and what entry costs.
 - **9pm on a round day:** anyone who started a card that day that isn't finished, signed or sent gets a nudge before the midnight deadline.
 
-Each golfer can switch either one off. **More → Reminders** shows who has them on.
+**More → Reminders** and the Golfers list show who has them on.
 
 The reminders are sent by a small job in this repository (`scripts/notify.mjs`), which GitHub runs each evening (`.github/workflows/reminders.yml`). It's free and doesn't need the paid Firebase plan. Setting it up, once:
 
@@ -236,7 +236,7 @@ To fix a mistake, tap **Edit** next to the golfer. You'll see every payment reco
 
 ## Results to phones
 
-When you close a round, every golfer with notifications on gets their result within about 15 minutes: where they finished, their league points and where they stand for the month. Golfers in the month who didn't play get the winner and the next round's dates; anyone else gets the winner and an invitation. Each round is sent once. Reopening a round before it's sent cancels it; closing it again sends the new result. Golfers can turn these off on their Me page. Sent by `scripts/results.mjs` (`.github/workflows/results.yml`).
+When you close a round, every golfer with notifications on gets their result within about 15 minutes: where they finished, their league points and where they stand for the month. Golfers in the month who didn't play get the winner and the next round's dates; anyone else gets the winner and an invitation. Each round is sent once. Reopening a round before it's sent cancels it; closing it again sends the new result. Sent by `scripts/results.mjs` (`.github/workflows/results.yml`).
 
 ## My season and My money
 

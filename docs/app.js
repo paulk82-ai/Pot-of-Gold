@@ -878,7 +878,7 @@ function lastFinal(){ return Object.values(D.comps).filter(c => c.status === 'fi
 function potLine(c){ const st = compStats(c); return `Pot ${euro(st.pot)} · Winner ${euro(st.prizes[0] || 0)} · Runner-up ${euro(st.prizes[1] || 0)}`; }
 function roundInfo(c, n){ const rc = rcfg(c, n); return `${(FORMATS[rc.format] || FORMATS.stableford).short} · ${rc.holes.length} holes · ${(TEES[rc.tee] || TEES.white).name} tees`; }
 function viewHome(){
-  let h = todoHtml(openComps());
+  let h = pushNagHtml() + todoHtml(openComps());
   const c = currentComp();
   if (!c) {
     if (!Object.keys(D.comps).length) return h + emptyComps();
@@ -1532,13 +1532,20 @@ function pushPrefs(){ return Object.assign({eve: true, nudge: true, results: tru
 function pushPanelHtml(){
   if (!vapidKey() || !S.myGid) return '';
   const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const standalone = window.matchMedia && window.matchMedia('(display-mode: standalone)').matches;
-  let h = `<div class="sec-head"><h2>Reminders on this phone</h2>${pushOnHere() ? '<span class="pill open">On</span>' : ''}</div><div class="panel stack">`;
+  let h = `<div class="sec-head"><h2>Notifications on this phone</h2>${pushOnHere() ? '<span class="pill open">On</span>' : ''}</div><div class="panel stack">`;
   if (!pushSupported() || (ios && !standalone)) return h + `<p class="hint" style="margin:0">${ios ? 'On iPhone, add the app to your Home Screen first: tap the Share button in Safari, then <b>Add to Home Screen</b>. Open it from there and turn reminders on here.' : "This browser can't show notifications. Open the app in Chrome, or install it, to get reminders."}</p></div>`;
   if (Notification.permission === 'denied') return h + `<p class="hint" style="margin:0">Notifications are blocked for this app. Allow them in your phone's settings (Settings → Notifications), then come back here.</p></div>`;
-  if (!pushOnHere()) return h + `<p class="hint" style="margin:0">Get a reminder the evening before each round opens (and if your entry still needs paying), a nudge at 9pm if your card isn't finished or sent, and your result when each round closes.</p><button class="btn primary block" data-act="pushOn">Turn on reminders</button></div>`;
-  const pr = pushPrefs(); const tg = (k, t, sub) => `<label class="check toggle"><input type="checkbox" data-pushpref="${k}" ${pr[k] ? 'checked' : ''}><span><b>${t}</b> ${sub}</span></label>`;
-  return h + tg('eve', 'Evening before a round opens.', '7pm: "Round 2 opens tomorrow". Also says if your entry is due that night.') + tg('nudge', 'Card not finished or sent by 9pm.', 'A nudge before the midnight deadline on the day you play.') + tg('results', 'Results when a round closes.', 'Where you finished, your league points and where you stand for the month.')
-    + `<button class="textbtn" data-act="pushOff">Turn reminders off on this phone</button></div>`;
+  if (!pushOnHere()) return h + `<p class="hint" style="margin:0">Notifications are on for everyone in the league: a reminder the evening before each round opens (and if your entry still needs paying), a nudge at 9pm if your card isn't finished or sent, and your result when each round closes.</p><button class="btn primary block" data-act="pushOn">Turn on notifications</button></div>`;
+  return h + `<p class="hint" style="margin:0">Notifications are on for everyone in the league. You'll get:</p><ul class="pushlist"><li><b>7pm the evening before a round opens</b>, and if your entry is due that night.</li><li><b>9pm on the day you play</b> if your card isn't finished or sent.</li><li><b>Your result</b> when each round closes.</li></ul></div>`;
+}
+// Golfers' Home: a notice that stays until notifications are on for this phone (they're on for everyone, no opt-out).
+function pushNagHtml(){
+  if (!vapidKey() || !S.myGid || SAMPLE || pushOnHere()) return '';
+  const ios = /iphone|ipad|ipod/i.test(navigator.userAgent); const standalone = isInstalled();
+  const head = `<section class="pushnag"><b>Turn on notifications</b>`;
+  if (!pushSupported() || (ios && !standalone)) return head + `<p>Everyone in the league gets the round reminders and results on their phone. ${ios ? 'On iPhone that needs the app on your Home Screen first: in Safari tap <b>Share</b>, then <b>Add to Home Screen</b>, and open it from there.' : 'Install the app (Chrome menu ⋮ → <b>Install app</b>) and open it from your home screen.'}</p><button class="btn block" data-act="tab" data-v="me">Show me how</button></section>`;
+  if (Notification.permission === 'denied') return head + `<p>Notifications are blocked for Pot of Gold on this phone. Everyone in the league gets the reminders and results, so please allow them: ${ios ? '<b>Settings → Notifications → Pot of Gold → Allow Notifications</b>' : 'press and hold the Pot of Gold icon, tap <b>App info → Notifications</b> and turn them on'}, then open the app again.</p></section>`;
+  return head + `<p>Everyone in the league gets them: a reminder the evening before each round, a nudge at 9pm if your card isn't sent, and your result when the round closes. Tap the button, then <b>Allow</b>.</p><button class="btn primary block" data-act="pushOn">Turn on notifications</button></section>`;
 }
 function pushAdminHtml(){
   let h = `<section class="setup"><div class="sec-head"><h2>Golfers' reminders</h2>${vapidKey() ? '<span class="pill open">On</span>' : ''}</div><div class="panel stack">`;
@@ -3102,12 +3109,8 @@ const ACT = {
     if (!token) { toast("Couldn't turn reminders on. Try again."); return; }
     const cur = S.push || {}; const tokens = [token].concat((cur.tokens || []).filter(t => t !== token)).slice(0, 5);
     const data = {uid: S.user.uid, golferId: S.myGid, email: S.user.email, tokens, prefs: pushPrefs(), updatedAt: Date.now()};
-    if (await put('push/' + S.user.uid, data)) { S.push = data; try { localStorage.setItem('rgc-push-token', token); } catch (_) {} render(); toast('Reminders are on.');
-      try { const reg = await navigator.serviceWorker.ready; reg.showNotification('Reminders are on', {body: "You'll get one the evening before each round, and at 9pm if your card isn't sent.", icon: './icons/icon-192.png'}); } catch (_) {} } },
-  async pushOff(){ const t = myPushToken(); const cur = S.push || {}; const data = Object.assign({}, cur, {tokens: (cur.tokens || []).filter(x => x !== t), updatedAt: Date.now()});
-    if (await put('push/' + S.user.uid, data)) { S.push = data; try { localStorage.removeItem('rgc-push-token'); } catch (_) {} be.pushDrop && be.pushDrop(); render(); toast('Reminders are off on this phone.'); } },
-  async pushPref(el){ const k = el.dataset.pushpref; const pr = pushPrefs(); pr[k] = el.checked; const data = Object.assign({}, S.push || {}, {prefs: pr, updatedAt: Date.now()});
-    if (await put('push/' + S.user.uid, data)) { S.push = data; render(); } },
+    if (await put('push/' + S.user.uid, data)) { S.push = data; try { localStorage.setItem('rgc-push-token', token); } catch (_) {} render(); toast('Notifications are on.');
+      try { const reg = await navigator.serviceWorker.ready; reg.showNotification('Notifications are on', {body: "You'll get a reminder the evening before each round, a nudge at 9pm if your card isn't sent, and your result when the round closes.", icon: './icons/icon-192.png'}); } catch (_) {} } },
   allowSet(el){ const i = $('#f-allow'); if (i) { i.value = el.dataset.v; refreshAllowTable(); } },
   async letPlay(el){ if (!S.isAdmin) return; const id = el.dataset.id; const n = String(Number(el.dataset.round)); const e = D.entries[id]; if (!e) return;
     const lp = Object.assign({}, e.letPlay || {}); if (lp[n]) delete lp[n]; else lp[n] = true;
@@ -3598,7 +3601,6 @@ function sampleData(){
 document.addEventListener('click', ev => { if (ev.target && ev.target.matches && ev.target.matches('img.zoomable')) { openZoom(ev.target.src); return; } const el = ev.target.closest('[data-act]'); if (!el) return; const fn = ACT[el.dataset.act]; if (!fn) return; if (el.tagName === 'A') return; ev.preventDefault(); fn(el); });
 document.addEventListener('submit', ev => { const f = ev.target; const k = f.dataset && f.dataset.form; if (!k) return; ev.preventDefault(); if (FORMS[k]) FORMS[k](f); });
 document.addEventListener('change', async ev => {
-  if (ev.target && ev.target.dataset && ev.target.dataset.pushpref) { ACT.pushPref(ev.target); return; }
   const t = ev.target;
   if (t.classList && t.classList.contains('upedit')) { const sh = S.sheet; if (!sh || sh.type !== 'upload') return; const h = t.dataset.h; const raw = String(t.value || '').trim();
     const card = cardOf(sh.ctx.cid, sh.ctx.round, sh.ctx.gid); const was = card && card.scores ? card.scores[h] : undefined;
