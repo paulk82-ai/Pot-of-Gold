@@ -1,0 +1,26 @@
+# Read-only, run by hand: tries out new prize ideas on a finished month (see scripts/prize-preview.mjs). No names in the logs.
+name: Prize preview
+on:
+  workflow_dispatch:
+    inputs:
+      month:
+        description: Month name to look at
+        default: November
+permissions:
+  contents: read
+jobs:
+  preview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 22
+      - working-directory: scripts
+        run: npm install --no-save --no-audit --no-fund firebase-admin@12.7.0
+      - working-directory: scripts
+        run: node prize-preview.mjs
+        env:
+          FIREBASE_SERVICE_ACCOUNT: ${{ secrets.FIREBASE_SERVICE_ACCOUNT }}
+          MONTH: ${{ inputs.month }}
