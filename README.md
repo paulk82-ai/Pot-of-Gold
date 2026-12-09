@@ -238,6 +238,16 @@ To fix a mistake, tap **Edit** next to the golfer. You'll see every payment reco
 
 When you close a round, every golfer with notifications on gets their result within about 15 minutes: where they finished, their league points and where they stand for the month. Golfers in the month who didn't play get the winner and the next round's dates; anyone else gets the winner and an invitation. Each round is sent once. Reopening a round before it's sent cancels it; closing it again sends the new result. Sent by `scripts/results.mjs` (`.github/workflows/results.yml`).
 
+## Chat (message board)
+
+The **Chat** tab is the group's message board, so the WhatsApp group isn't needed for league business. Everyone in the league can read and post. A red number on the Chat tab shows how many messages from other people you haven't seen yet; ordinary chat doesn't buzz anyone's phone.
+
+- **Round results** are posted into Chat by themselves when you close a round, at the same time as the phone notifications (within about 15 minutes).
+- **Announcements** (organisers only): tick **Announcement** above the message box before sending. It shows as a gold card in Chat and buzzes everyone's phone within about 15 minutes (the same GitHub job as the results; the sender isn't buzzed). The tick switches itself off after each send.
+- **Tap a message** to copy it or delete your own. Organisers can also delete anyone's message and **Pin to top** (one pinned message shows at the top of Chat).
+- Only the latest 150 messages load. Text only for now (no photos), up to 1,000 characters, and links are tappable.
+- It needs the `messages` rules in `firestore.rules`. After updating the app, run **Actions → Publish rules → Run workflow** once. Until then Chat says it isn't switched on.
+
 ## My season and My money
 
 Each golfer's Me page shows **My season** (league points, best round, birdies, best finish, points each round and the last few months) and **My money** (every entry and 2's paid, prepaid credit, and every prize won, with "on its way" until you tick it paid). Anything owed has a Pay button. Organisers see both on a golfer's page.
@@ -281,6 +291,6 @@ When a new version is put online, phones that have the app open show **A new ver
 | `brand/` | The logo for flyers and posters (SVG and PNG) |
 | `firestore.rules` | Security rules for Firestore |
 | `scripts/notify.mjs`, `.github/workflows/reminders.yml` | Golfers' phone reminders, sent each evening by GitHub |
-| `scripts/results.mjs`, `.github/workflows/results.yml` | Round results to golfers' phones when a round is closed |
+| `scripts/results.mjs`, `.github/workflows/results.yml` | Round results to golfers' phones when a round is closed, results posted into Chat, and organiser announcements sent to phones |
 | `scripts/backup.mjs`, `.github/workflows/backup.yml` | Nightly backup (restore in the app under More → Backups) |
 | `scripts/rules-publish.mjs`, `.github/workflows/rules-publish.yml` | Publishes `firestore.rules` to Firebase (run by hand) |

@@ -45,7 +45,7 @@ const METHODS = {revolut:'Revolut', card:'Card (Revolut)', credit:'Paid from cre
 
 /* ---------- State ---------- */
 let be = null;
-const D = { golfers:{}, comps:{}, entries:{}, cards:{}, twos:{}, photos:{}, members:{}, requests:{}, settings:null, admins:undefined, adminCode:undefined, member:undefined, myReq:undefined };
+const D = { golfers:{}, comps:{}, entries:{}, cards:{}, twos:{}, photos:{}, messages:[], members:{}, requests:{}, settings:null, admins:undefined, adminCode:undefined, member:undefined, myReq:undefined };
 const S = {
   phase:'boot', user:null, myGid:null, isAdmin:false, view:'home', compId:null, compTab:'entries', boardSel:'month',
   card:null, activeHole:null, playerId:null, season:String(new Date().getFullYear()), sheet:null, loaded:{},
@@ -630,7 +630,7 @@ function resolveRole(){
 let dataUnsubs = [];
 function stopDataOnly(){ dataUnsubs.forEach(f => { try { f(); } catch (_) {} }); dataUnsubs = []; }
 function startData(){
-  stopDataOnly();
+  stopDataOnly(); D.messages = []; delete S.loaded.messages;
   const err = e => { console.warn(e); toast('Some data could not load. Pull to refresh or reopen the app.'); };
   const coll = (path, key) => dataUnsubs.push(be.watch(path, docs => { D[key] = {}; docs.forEach(d => D[key][d.id] = Object.assign({}, d.data, {id:d.id}, key === 'golfers' && d.data && d.data.name ? {name: nice(d.data.name)} : {})); S.loaded[key] = true; MEMO = {}; render(); if (key === 'comps' || key === 'golfers') scheduleCreditSync(); }, err));
   const group = (name, key) => dataUnsubs.push(be.watchGroup(name, docs => { D[key] = {}; docs.forEach(d => { const s = d.path.split('/'); const cid = s[1]; D[key][cid + '/' + d.id] = Object.assign({}, d.data, {id:d.id, compId:cid}); }); S.loaded[key] = true; MEMO = {}; render(); if (key === 'entries') scheduleCreditSync(); }, err));
@@ -641,6 +641,8 @@ function startData(){
   // The 2's club: quiet if the security rules for it haven't been added yet.
   dataUnsubs.push(be.watchGroup('twos', docs => { D.twos = {}; docs.forEach(d => { const s = d.path.split('/'); D.twos[s[1] + '/' + d.id] = Object.assign({}, d.data, {id:d.id, compId:s[1]}); }); MEMO = {}; render(); }, e => console.warn('2s club', e)));
   if (S.user && S.user.uid) dataUnsubs.push(be.watch('push/' + S.user.uid, d => { S.push = d ? d.data : null; render(); recordApp(); }, () => { S.push = null; }));
+  // The message board: only the latest messages. Quiet if its security rules haven't been published yet.
+  S.chatErr = false; dataUnsubs.push(be.watchRecent('messages', CHAT_MAX, docs => { D.messages = docs.map(d => Object.assign({}, d.data, {id:d.id})).filter(m => m && typeof m.text === 'string' && isFinite(m.at)).sort((a, b) => a.at - b.at || (a.id < b.id ? -1 : 1)); S.chatErr = false; S.loaded.messages = true; chatUpdated(); }, e => { console.warn('messages', e); D.messages = []; S.chatErr = true; S.loaded.messages = true; if (S.view === 'chat') render(); }));
   dataUnsubs.push(be.watch('config/settings', d => { D.settings = d ? d.data : null; S.loaded.settings = true; MEMO = {}; render(); }, err));
   if (S.adminRole) {
     dataUnsubs.push(be.watch('config/admin', d => { D.adminCode = d ? d.data : null; restoreAdmin(); S.loaded.adminCode = true; render(); }, () => { D.adminCode = null; S.loaded.adminCode = true; render(); }));
@@ -667,6 +669,7 @@ const ICONS = {
   back:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M15 5l-7 7 7 7"/></svg>',
   camera:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3.5 8h3.5l2-3h6l2 3h3.5v11h-17z"/><circle cx="12" cy="13" r="3.5"/></svg>',
   group:'<svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="9" cy="8" r="3"/><circle cx="17" cy="9" r="2.5"/><path d="M3 19c.8-3.3 3.2-5 6-5s5.2 1.7 6 5"/><path d="M15.5 14.2c2.2.1 4 1.6 4.5 4.3"/></svg>',
+  chat:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 15a2 2 0 0 1-2 2H7l-4 4V5a2 2 0 0 1 2-2h14a2 2 0 0 1 2 2z"/><path d="M8 9h8M8 13h5"/></svg>',
   share:'<svg viewBox="0 0 24 24" aria-hidden="true"><path d="M21 3L10 14"/><path d="M21 3l-7 18-4-7-7-4z"/></svg>',
   image:'<svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3.5" y="4.5" width="17" height="15" rx="2"/><circle cx="9" cy="10" r="1.8"/><path d="M4 18l5-5 4 4 2.5-2.5L20 19"/></svg>'
 };
@@ -682,17 +685,18 @@ function doRender(){
   if (S.updateReady) banner.innerHTML = `<div class="wrap"><span>A new version of the app is ready.</span><button data-act="reload">Update now</button></div>`;
   else if (SAMPLE) banner.innerHTML = `<div class="wrap"><span>Sample data, kept on this phone only.</span>${CONFIGURED ? '<a href="./">Open the real league</a>' : ''}</div>`;
   const inApp = S.phase === 'app';
-  // Golfers: Home, Table, Me, Golfers. Organisers: Home, Cards, Money, Table, More (golfers, months and settings live in More).
-  const tabs = S.isAdmin ? [['home','Home'],['cards','Cards'],['money','Money'],['table','Table'],['more','More']]
-    : [['home','Home'],['table','Table']].concat(S.myGid ? [['me','Me']] : [], [['golfers','Golfers']]);
+  // Golfers: Home, Table, Chat, Me, Golfers. Organisers: Home, Cards, Money, Chat, Table, More (golfers, months and settings live in More).
+  const tabs = S.isAdmin ? [['home','Home'],['cards','Cards'],['money','Money'],['chat','Chat'],['table','Table'],['more','More']]
+    : [['home','Home'],['table','Table'],['chat','Chat']].concat(S.myGid ? [['me','Me']] : [], [['golfers','Golfers']]);
   if (S.view === 'league') S.view = 'table';
   if (['admin', 'comps', 'cards', 'money', 'more', 'ledger', 'backups'].includes(S.view) && !S.isAdmin) S.view = S.view === 'more' ? 'golfers' : 'home';
   if (S.view === 'me' && !S.myGid) S.view = 'home';
   const fresh = inApp && S.loaded.cards ? newActivity() : 0;
   try { if (navigator.setAppBadge) { if (fresh) navigator.setAppBadge(fresh); else navigator.clearAppBadge(); } } catch (_) {}
   const navOn = S.isAdmin && ['golfers', 'comps', 'admin', 'backups'].includes(S.view) ? 'more' : S.view === 'ledger' ? 'money' : S.view;
+  const cu = inApp ? chatUnread() : 0;
   const tc = inApp && S.isAdmin && S.loaded.cards ? cardsToCheck().filter(x => x.sent).length : 0;
-  $('#tabsIn').innerHTML = inApp ? tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-v="${k}" ${navOn === k ? 'aria-current="page"' : ''}>${ICONS[k]}<span>${l}</span>${k === 'home' && fresh && !S.isAdmin ? `<i class="tbadge">${fresh > 9 ? '9+' : fresh}</i>` : k === 'cards' && tc ? `<i class="tbadge">${tc > 9 ? '9+' : tc}</i>` : ''}</button>`).join('') : '';
+  $('#tabsIn').innerHTML = inApp ? tabs.map(([k,l]) => `<button class="tab" data-act="tab" data-v="${k}" ${navOn === k ? 'aria-current="page"' : ''}>${ICONS[k]}<span>${l}</span>${k === 'home' && fresh && !S.isAdmin ? `<i class="tbadge">${fresh > 9 ? '9+' : fresh}</i>` : k === 'cards' && tc ? `<i class="tbadge">${tc > 9 ? '9+' : tc}</i>` : k === 'chat' && cu && S.view !== 'chat' ? `<i class="tbadge">${cu > 9 ? '9+' : cu}</i>` : ''}</button>`).join('') : '';
   let html;
   if (S.phase === 'boot' || S.phase === 'checking') html = '<p class="loading">Loading…</p>';
   else if (S.phase === 'error') html = viewError();
@@ -707,9 +711,12 @@ function doRender(){
   const kp = !!main.querySelector('.keypad');
   document.body.classList.toggle('with-keypad', kp);
   $('#tabs').hidden = kp || !inApp;
+  const inChat = !!main.querySelector('#chatList'); document.body.classList.toggle('in-chat', inChat); if (!inChat) document.body.classList.remove('typing');
+  if (inChat) chatAfterRender(); else S.chatShown = false;
 }
 function mainHtml(){
   if (S.view === 'table') return viewTable();
+  if (S.view === 'chat') return viewChat();
   if (S.view === 'me') return viewMe();
   if (S.view === 'golfers') return S.playerId ? viewPlayer() : viewGolfers();
   if (S.view === 'admin') return viewAdmin();
@@ -2864,6 +2871,22 @@ function shareText(text){
   window.open('https://wa.me/?text=' + encodeURIComponent(text), '_blank', 'noopener');
 }
 const ACT = {
+  chatSend(){
+    const ta = $('#chat-text'); if (!ta || !S.user) return; const text = ta.value.replace(/\s+$/, '').replace(/^\s+/, '').slice(0, 1000); if (!text) return;
+    const ann = !!(S.isAdmin && S.chatAnn);
+    const m = {text, by: S.myGid ? gName(S.myGid) : (S.user.name || 'Organiser'), uid: S.user.uid, at: Date.now(), kind: ann ? 'announce' : 'chat'}; if (S.myGid) m.gid = S.myGid;
+    ta.value = ''; S.chatDraft = ''; chatGrow(ta); S.chatSel = null; S.chatArm = null;
+    if (ann) { S.chatAnn = false; const c = $('#chatComposer'), cb = $('#chat-ann'); if (c) c.classList.remove('ann'); if (cb) cb.checked = false; toast("Announcement sent. Phones buzz within 15 minutes."); }
+    put('messages/' + be.newId(), m).then(ok => { if (!ok) { S.chatDraft = text; const t2 = $('#chat-text'); if (t2 && !t2.value) { t2.value = text; chatGrow(t2); } } });
+    ta.focus();
+  },
+  chatSel(el){ const id = el.dataset.id; S.chatSel = S.chatSel === id ? null : id; S.chatArm = null; refreshChatList(); },
+  chatCopy(el){ const m = D.messages.find(x => x.id === el.dataset.id); if (!m) return; const done = () => toast('Copied'); try { navigator.clipboard.writeText(m.text).then(done, () => toast('Could not copy')); } catch (_) { toast('Could not copy'); } S.chatSel = null; refreshChatList(); },
+  async chatDel(el){ const id = el.dataset.id; if (S.chatArm !== id) { S.chatArm = id; refreshChatList(); return; } S.chatArm = null; S.chatSel = null; refreshChatList(); await drop('messages/' + id); },
+  async chatPin(el){ const id = el.dataset.id; const m = D.messages.find(x => x.id === id); if (!m) return; S.chatSel = null;
+    const ops = D.messages.filter(x => x.pinned && x.id !== id).map(x => ({path: 'messages/' + x.id, data: Object.assign({}, x, {pinned: false})}));
+    ops.push({path: 'messages/' + id, data: Object.assign({}, m, {pinned: !m.pinned})}); refreshChatList(); await batch(ops); },
+  chatPinOpen(){ S.pinOpen = !S.pinOpen; const b = document.querySelector('.chatpin'); if (b) b.classList.toggle('open', S.pinOpen); },
   tab(el){ const v = el.dataset.v; if (S.sheet) closeSheetQuiet(); S.card = null; if (S.view === v) { if (v === 'comps') S.compId = null; if (v === 'golfers') S.playerId = null; } S.view = v; top(); render(); },
   openTable(el){ S.card = null; S.view = 'table'; S.leagueTab = 'month'; if (el.dataset.id) S.leagueMonth = el.dataset.id; S.boardSel = 'month'; top(); render(); },
   account(){ openSheet({type:'account'}); },
@@ -3595,11 +3618,18 @@ function sampleData(){
   }));
   // The sample cards were "played" before the photo rule; cards you start in the sample need a photo, like the real thing.
   st['config/settings'].photoFrom = Math.max(Date.now(), ...Object.keys(st).filter(k => /^comps\/[^/]+\/cards\//.test(k)).map(k => st[k].startedAt || 0)) + 1;
+  // A few messages for the Chat tab.
+  const sg = sampleGolfers(); const hr = h => Math.round(Date.now() - h * 3600e3); let mi = 0;
+  const say = (h, who, text) => { const g = sg[who]; st['messages/s' + (++mi)] = {text, by:g[0], gid:'g' + who, uid:'u-' + g[3], at:hr(h), kind:'chat'}; };
+  st['messages/s0'] = {text:"Welcome to the Pot of Gold chat. Results and organiser news land here, and so does the banter.", by:'Paul Kirby', uid:'u-organiser@example.com', at:hr(80), kind:'announce'};
+  say(52, 0, 'Anyone playing Friday morning?'); say(51.9, 1, "I'm in. Half nine off the 1st?"); say(51.8, 0, "Grand, I'll book it for four"); say(50, 2, 'Count me in if there is room');
+  st['messages/sr'] = {text:`${MONTHS[pm.getMonth()]} Stableford: round 3 results\nGer Byrne won with 38 points. 2's: Tom Kavanagh €18. Round 4 is Fri to Mon. Everyone's welcome.`, by:'Pot of Gold', uid:'system', at:hr(30), kind:'result'};
+  say(5, 3, 'Greens were lightning yesterday, careful out there'); say(4.5, 4, 'Cheers for the warning. Is the 7th pin back left?');
   return st;
 }
 
 /* ---------- Wiring ---------- */
-document.addEventListener('click', ev => { if (ev.target && ev.target.matches && ev.target.matches('img.zoomable')) { openZoom(ev.target.src); return; } const el = ev.target.closest('[data-act]'); if (!el) return; const fn = ACT[el.dataset.act]; if (!fn) return; if (el.tagName === 'A') return; ev.preventDefault(); fn(el); });
+document.addEventListener('click', ev => { if (ev.target && ev.target.matches && ev.target.matches('img.zoomable')) { openZoom(ev.target.src); return; } if (ev.target && ev.target.closest && ev.target.closest('a.msglink')) return; const el = ev.target.closest('[data-act]'); if (!el) return; const fn = ACT[el.dataset.act]; if (!fn) return; if (el.tagName === 'A') return; ev.preventDefault(); fn(el); });
 document.addEventListener('submit', ev => { const f = ev.target; const k = f.dataset && f.dataset.form; if (!k) return; ev.preventDefault(); if (FORMS[k]) FORMS[k](f); });
 document.addEventListener('change', async ev => {
   const t = ev.target;
@@ -3638,6 +3668,7 @@ document.addEventListener('change', async ev => {
     const len = have[0] && have[0].from && have[0].to >= have[0].from ? Math.round((parseDate(have[0].to) - parseDate(have[0].from)) / 864e5) : roundDays().len - 1;
     box.innerHTML = range(1, n).map(i => roundRow(i, have[i-1] && have[i-1].from ? have[i-1] : {from: addDays(first, 7*(i-1)), to: addDays(first, 7*(i-1) + len)}, show)).join(''); const b = $('#f-best'); if (b && Number(b.value) > n) b.value = String(n); return; }
   if (t.id === 'jq-link') { const box = $('#jq-new'); if (box) box.hidden = !!t.value; return; }
+  if (t.id === 'chat-ann') { S.chatAnn = t.checked; const c = $('#chatComposer'); if (c) c.classList.toggle('ann', t.checked); return; }
   if (t.id === 'f-test' && t.checked) { const r1 = $('#f-r-1'); if (r1) { r1.value = iso(new Date()); r1.dispatchEvent(new Event('change', {bubbles:true})); } const nm = $('#f-name'); if (nm && !nm.value) nm.value = 'Test month'; return; }
   if (/^f-rh-\d+$/.test(t.id)) { const b = document.getElementById('f-rhp-' + t.id.slice(5)); if (b) b.hidden = t.value !== 'custom'; return; }
   if (t.id === 'f-perround') { document.querySelectorAll('#f-rounds .rrow-opts').forEach(x => { x.hidden = !t.checked; }); return; }
@@ -3650,13 +3681,21 @@ document.addEventListener('change', async ev => {
     if (n === 1) [...document.querySelectorAll('#f-rounds input[id^="f-r-"]')].forEach(inp => { const i = Number(inp.id.slice(4)); if (i <= 1 || inp.readOnly) return; inp.value = addDays(t.value, 7*(i-1)); const e = $('#f-re-' + i); if (e) e.value = addDays(inp.value, Number(inp.dataset.len || 0)); });
     return; }
 });
-document.addEventListener('input', ev => { const m = /^sv-(\d+)-\d+$/.exec(ev.target.id || ''); if (m) refreshScanCheck(Number(m[1])); if (ev.target.id === 'f-allow') refreshAllowTable(); });
+document.addEventListener('input', ev => { if (ev.target.id === 'chat-text') { S.chatDraft = ev.target.value; chatGrow(ev.target); return; } const m = /^sv-(\d+)-\d+$/.exec(ev.target.id || ''); if (m) refreshScanCheck(Number(m[1])); if (ev.target.id === 'f-allow') refreshAllowTable(); });
 document.addEventListener('toggle', ev => { if (ev.target.id === 'courseDetails') S.courseOpen = ev.target.open; }, true);
-document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet(); });
+document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet();
+  // On a computer, Enter sends and Shift+Enter makes a new line. On a phone, Enter is always a new line.
+  if (ev.key === 'Enter' && !ev.shiftKey && !ev.isComposing && ev.target && ev.target.id === 'chat-text' && window.matchMedia && matchMedia('(pointer:fine)').matches) { ev.preventDefault(); ACT.chatSend(); } });
+document.addEventListener('focusin', ev => { if (ev.target.id === 'chat-text') { document.body.classList.add('typing'); setTimeout(chatToBottom, 320); } });
+document.addEventListener('focusout', ev => { if (ev.target.id === 'chat-text' && !(ev.relatedTarget && ev.relatedTarget.closest && ev.relatedTarget.closest('.composer'))) document.body.classList.remove('typing'); });
+// Tapping Send or the Announcement tick must not close the keyboard (the tab bar would come back and the screen would shift under the tap).
+document.addEventListener('mousedown', ev => { const c = ev.target.closest && ev.target.closest('.composer'); if (c && ev.target.id !== 'chat-text') ev.preventDefault(); });
+document.addEventListener('visibilitychange', () => { if (!document.hidden && S.view === 'chat' && S.phase === 'app') { chatMarkSeen(); render(); } });
 document.addEventListener('focusout', () => { if (deferred) { deferred = false; setTimeout(render, 350); } });
 window.addEventListener('beforeinstallprompt', e => { e.preventDefault(); S.installEvt = e; try { render(); } catch (_) {} });
 window.addEventListener('appinstalled', () => { S.installEvt = null; try { render(); toast('Installed. Open Pot of Gold from your home screen.'); } catch (_) {} });
 if ('serviceWorker' in navigator && location.protocol === 'https:') navigator.serviceWorker.register('./sw.js').catch(() => {});
+if ('serviceWorker' in navigator) navigator.serviceWorker.addEventListener('message', ev => { const d = ev.data; if (d && d.type === 'go' && ['chat', 'home', 'table'].includes(d.hash) && S.phase === 'app') { S.card = null; S.view = d.hash; top(); render(); } });
 // Spot a newer version on GitHub (the version name lives in sw.js) and offer to load it,
 // so phones that keep the app open in the background still pick up changes.
 let APP_VER = null, verAt = 0;
@@ -3697,6 +3736,80 @@ function resultsPushFor(c, n){
     msgs[e.golferId] = {title: `Round ${n} results are in`, body: [winTxt + '.', m ? `You're ${pl(m)} in ${c.name}.` : '', tw ? tw + '.' : '', nxt + '.'].filter(Boolean).join(' ')}; });
   const all = {title: `${c.name}: round ${n} results`, body: [winTxt + '.', tw ? tw + '.' : '', nx ? `${nxt}. Everyone's welcome.` : ''].filter(Boolean).join(' ')};
   return {at: Date.now(), msgs, all};
+}
+
+/* ---------- Message board (the Chat tab) ----------
+   messages/{id} = {text, by, gid, uid, at, kind: 'chat' | 'announce' | 'result', pinned}. Golfers post 'chat'; organisers can also post
+   'announce' (the 15-minute job in scripts/results.mjs sends those to every phone). 'result' messages are posted by that job
+   when a round's results go out. We only watch the latest 150. "New" is counted per phone from a saved time. */
+const CHAT_MAX = 150;
+function chatSeen(){ try { let v = localStorage.getItem('rgc-chat-seen'); if (v == null) { v = String(Date.now() - 3 * 864e5); localStorage.setItem('rgc-chat-seen', v); } return Number(v) || 0; } catch (_) { return Date.now() - 864e5; } }
+function chatMarkSeen(){ if (document.hidden) return; const last = D.messages.length ? D.messages[D.messages.length - 1].at : 0; const t = Math.max(Date.now(), last); try { localStorage.setItem('rgc-chat-seen', String(t)); } catch (_) {} }
+function chatUnread(){ if (!S.loaded.messages || !S.user) return 0; const seen = chatSeen(); return D.messages.filter(m => m.at > seen && m.uid !== S.user.uid).length; }
+function chatDay(ms){ const d = new Date(ms), n = new Date(); const day = x => new Date(x.getFullYear(), x.getMonth(), x.getDate()).getTime(); const diff = Math.round((day(n) - day(d)) / 864e5);
+  if (diff === 0) return 'Today'; if (diff === 1) return 'Yesterday'; return `${DOW3[d.getDay()]} ${d.getDate()} ${MONTHS[d.getMonth()].slice(0, 3)}`; }
+function chatClock(ms){ const d = new Date(ms); return `${String(d.getHours()).padStart(2, '0')}:${String(d.getMinutes()).padStart(2, '0')}`; }
+function chatText(t){ return esc(t).replace(/https?:\/\/[^\s<]*[^\s<.,;:!?)\]]/g, u => `<a class="msglink" href="${u}" target="_blank" rel="noopener">${u}</a>`); }
+function chatWho(m){ return m.gid && D.golfers[m.gid] ? D.golfers[m.gid].name : m.by || 'Someone'; }
+function chatActionsHtml(m){
+  const mine = S.user && m.uid === S.user.uid; const armed = S.chatArm === m.id;
+  return `<div class="msg-actions"><button class="btn small" data-act="chatCopy" data-id="${esc(m.id)}">Copy</button>`
+    + (S.isAdmin ? `<button class="btn small" data-act="chatPin" data-id="${esc(m.id)}">${m.pinned ? 'Unpin' : 'Pin to top'}</button>` : '')
+    + (mine || S.isAdmin ? `<button class="btn small danger" data-act="chatDel" data-id="${esc(m.id)}">${armed ? 'Tap again to delete' : 'Delete'}</button>` : '') + '</div>';
+}
+function chatListHtml(){
+  if (S.chatErr) return `<p class="hint chat-empty">${S.isAdmin ? 'The message board needs its security rules published first. In GitHub, open Actions, then Publish rules, then Run workflow.' : 'The message board is not switched on yet. Check back soon.'}</p>`;
+  if (!S.loaded.messages) return '<p class="loading">Loading messages…</p>';
+  const ms = D.messages; if (!ms.length) return '<p class="hint chat-empty">No messages yet. Say hello to the group.</p>';
+  let h = '', lastDay = '', prev = null;
+  ms.forEach(m => {
+    const day = chatDay(m.at); if (day !== lastDay) { h += `<div class="chat-day"><span>${esc(day)}</span></div>`; lastDay = day; prev = null; }
+    const sel = S.chatSel === m.id; const sid = esc(m.id);
+    if (m.kind === 'announce' || m.kind === 'result') {
+      const lines = String(m.text || '').split('\n'); const head = m.kind === 'result' ? lines.shift() : ''; const body = lines.join('\n');
+      h += `<div class="msg card-msg ${m.kind} ${sel ? 'sel' : ''}" data-act="chatSel" data-id="${sid}" id="m-${sid}"><div class="cm-top"><span class="eyebrow">${m.kind === 'result' ? 'Results' : 'Announcement'}</span><time>${esc(chatClock(m.at))}</time></div>`
+        + (head ? `<b class="cm-head">${esc(head)}</b>` : '') + `<div class="cm-body">${chatText(body)}</div>`
+        + (m.kind === 'announce' ? `<small class="cm-by">${esc(chatWho(m))}</small>` : '') + (m.pinned ? '<small class="pinned-tag">Pinned</small>' : '') + (sel ? chatActionsHtml(m) : '') + '</div>';
+      prev = null; return;
+    }
+    const mine = S.user && m.uid === S.user.uid; const same = prev && prev.uid === m.uid && prev.kind === 'chat' && m.at - prev.at < 5 * 60e3;
+    h += `<div class="msg ${mine ? 'mine' : 'theirs'} ${same ? 'same' : ''} ${sel ? 'sel' : ''}" id="m-${sid}"><div class="bubble" data-act="chatSel" data-id="${sid}">`
+      + (!mine && !same ? `<b class="who">${esc(chatWho(m))}</b>` : '') + `<span class="txt">${chatText(m.text)}</span><time>${esc(chatClock(m.at))}</time>${m.pinned ? '<small class="pinned-tag">Pinned</small>' : ''}</div>${sel ? chatActionsHtml(m) : ''}</div>`;
+    prev = m;
+  });
+  return h;
+}
+function chatPinHtml(){
+  const p = D.messages.filter(m => m.pinned).slice(-1)[0]; if (!p) return '';
+  return `<button class="chatpin ${S.pinOpen ? 'open' : ''}" data-act="chatPinOpen"><span class="eyebrow">Pinned</span><span class="pin-text">${esc(String(p.text).replace(/\n+/g, ' '))}</span></button>`;
+}
+function viewChat(){
+  const canPost = !S.chatErr && S.loaded.messages && (S.myGid || S.isAdmin);
+  let h = `<div class="pagehead"><div><span class="eyebrow">Pot of Gold</span><h1>Chat</h1></div></div><div id="chatPin">${chatPinHtml()}</div><div class="chat" id="chatList">${chatListHtml()}</div>`;
+  if (canPost) h += `<div class="composer ${S.isAdmin && S.chatAnn ? 'ann' : ''}" id="chatComposer">`
+    + (S.isAdmin ? `<label class="annsw"><input type="checkbox" id="chat-ann" ${S.chatAnn ? 'checked' : ''}><span>Announcement <small>buzzes everyone's phone</small></span></label>` : '')
+    + `<div class="crow"><textarea id="chat-text" rows="1" maxlength="1000" placeholder="Message the group" aria-label="Message" enterkeyhint="send">${esc(S.chatDraft || '')}</textarea><button type="button" class="send" data-act="chatSend" aria-label="Send">${ICONS.share}</button></div></div>`;
+  return h;
+}
+function chatGrow(ta){ ta.style.height = 'auto'; ta.style.height = Math.min(ta.scrollHeight, 120) + 'px'; }
+function chatToBottom(){ window.scrollTo(0, document.documentElement.scrollHeight); }
+function chatAfterRender(){
+  const tb = $('#tabs'); if (tb && tb.offsetHeight) document.documentElement.style.setProperty('--tabh', tb.offsetHeight + 'px');
+  const ta = $('#chat-text'); if (ta) chatGrow(ta);
+  if (!S.loaded.messages && !S.chatErr) return;
+  chatMarkSeen();
+  if (!S.chatShown) { S.chatShown = true; requestAnimationFrame(chatToBottom); }
+}
+// Patch just the list (not the whole screen), so typing, the keyboard and the scroll position are left alone.
+function refreshChatList(stick){
+  const list = $('#chatList'); if (!list) return;
+  const near = document.documentElement.scrollHeight - window.scrollY - window.innerHeight < 170;
+  list.innerHTML = chatListHtml(); const pin = $('#chatPin'); if (pin) pin.innerHTML = chatPinHtml();
+  chatMarkSeen(); if (near || stick) requestAnimationFrame(chatToBottom);
+}
+function chatUpdated(){
+  if (S.view === 'chat' && $('#chatList') && S.chatShown) { const last = D.messages[D.messages.length - 1]; refreshChatList(!!(last && S.user && last.uid === S.user.uid && Date.now() - last.at < 5000)); return; }
+  render();
 }
 
 /* ---------- My season (golfer's own page, and the organiser's view of a golfer) ---------- */
@@ -3976,6 +4089,6 @@ Object.assign(ACT, {
   dlJson(){ dlBlob(new Blob([JSON.stringify(fullCopy())], {type: 'application/json'}), `Pot-of-Gold-copy-${iso(new Date())}.json`); toast('Full copy downloaded.'); }
 });
 
-const hv = (location.hash || '').slice(1); if (['home','table','me','comps','golfers','admin'].includes(hv)) S.view = hv; else if (hv === 'league') S.view = 'table';
-window.__rgc = {S, D, watchList, myStats, curHcp, hcpLedger, hcpRules, scoreCard, leaderboard, roundBoard, roundPoints, league, allocShots, checkVersion, twosLedger, cardCounts, startedRounds, rcfg};
+const hv = (location.hash || '').slice(1); if (['home','table','chat','me','comps','golfers','admin'].includes(hv)) S.view = hv; else if (hv === 'league') S.view = 'table';
+window.__rgc = {S, D, get be(){ return be; }, watchList, myStats, curHcp, hcpLedger, hcpRules, scoreCard, leaderboard, roundBoard, roundPoints, league, allocShots, checkVersion, twosLedger, cardCounts, startedRounds, rcfg};
 boot();

@@ -1,6 +1,6 @@
 // Keeps the app's own files on the phone so it opens quickly and works with a weak signal.
 // League data is handled by Firebase's own offline cache, not by this file.
-const VERSION = 'rgc-v89';
+const VERSION = 'rgc-v90';
 const SHELL = ['./', './index.html', './app.js', './config.js', './backend-firebase.js', './backend-mock.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png', './icons/logo-h.svg', './icons/coin.svg', './icons/watermark-light.svg', './icons/watermark-dark.svg'];
 
 self.addEventListener('install', e => {
@@ -34,6 +34,8 @@ self.addEventListener('notificationclick', e => {
   const url = new URL((e.notification.data && e.notification.data.url) || './', self.registration.scope).href;
   e.waitUntil(clients.matchAll({type: 'window', includeUncontrolled: true}).then(list => {
     const open = list.find(c => c.url.startsWith(self.registration.scope));
-    return open ? open.focus() : clients.openWindow(url);
+    // Already open: tell the app which screen the message is about (an announcement opens the Chat tab).
+    if (open) { try { open.postMessage({type: 'go', hash: new URL(url).hash.slice(1)}); } catch (_) {} return open.focus(); }
+    return clients.openWindow(url);
   }));
 });

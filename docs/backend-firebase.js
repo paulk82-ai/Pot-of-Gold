@@ -81,6 +81,8 @@ export async function init(cfg){
       if (r.type === 'document') return F.onSnapshot(r, d => cb(d.exists() ? { id: d.id, path: d.ref.path, data: d.data() } : null), err);
       return F.onSnapshot(r, s => cb(s.docs.map(docOut)), err);
     },
+    // The latest n documents of a collection, newest first (the message board only reads what it shows).
+    watchRecent(path, n, cb, err){ return F.onSnapshot(F.query(F.collection(db, path), F.orderBy('at', 'desc'), F.limit(n)), s => cb(s.docs.map(docOut)), err); },
     watchGroup(name, cb, err){ return F.onSnapshot(F.collectionGroup(db, name), s => cb(s.docs.map(docOut)), err); },
     set: (path, data) => F.setDoc(F.doc(db, path), clean(data)),
     del: path => F.deleteDoc(F.doc(db, path)),

@@ -199,6 +199,24 @@ service cloud.firestore {
       }
     }
 
+    // Message board (the Chat tab). Everyone in the league can read and post; only organisers can post announcements
+    // (kind 'announce', which also buzz phones), pin a message, or delete anyone's message. You can delete your own.
+    // Round results (kind 'result') are posted by scripts/results.mjs with a service account, which isn't bound by these rules.
+    match /messages/{mid} {
+      allow read: if canRead();
+      allow create: if canRead()
+        && request.resource.data.keys().hasOnly(['text', 'by', 'gid', 'uid', 'at', 'kind'])
+        && request.resource.data.keys().hasAll(['text', 'by', 'uid', 'at', 'kind'])
+        && request.resource.data.uid == request.auth.uid
+        && request.resource.data.text is string && request.resource.data.text.size() > 0 && request.resource.data.text.size() <= 1000
+        && request.resource.data.by is string && request.resource.data.by.size() > 0 && request.resource.data.by.size() <= 60
+        && request.resource.data.at is int && math.abs(request.resource.data.at - request.time.toMillis()) < 3600000
+        && (request.resource.data.kind == 'chat' || (isAdmin() && request.resource.data.kind == 'announce'))
+        && (isAdmin() || request.resource.data.get('gid', null) == myGid());
+      allow update: if isAdmin() && request.resource.data.diff(resource.data).affectedKeys().hasOnly(['pinned']);
+      allow delete: if isAdmin() || (signedIn() && resource.data.uid == request.auth.uid);
+    }
+
     // Nightly backups, written by scripts/backup.mjs with a service account (which isn't bound by these rules).
     // Organisers can read them in the app to compare a round with an earlier night and put cards back.
     match /backups/{bid} {

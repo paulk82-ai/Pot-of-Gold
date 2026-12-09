@@ -44,6 +44,15 @@ export async function init(cfg){
       throw deny();
     }
     const g = myGid(); if (!g) throw deny();
+    // Message board: post as yourself (chat only), delete your own. Organisers (handled above) can announce, pin and delete any.
+    if (s[0] === 'messages' && s.length === 2) {
+      const cur = store[path];
+      if (data === null) { if (cur && cur.uid === user.uid) return; throw deny(); }
+      const ok = !cur && Object.keys(data).every(k => ['text', 'by', 'gid', 'uid', 'at', 'kind'].includes(k)) && data.kind === 'chat' && data.uid === user.uid
+        && typeof data.text === 'string' && data.text.length > 0 && data.text.length <= 1000 && typeof data.by === 'string' && data.by.length > 0 && data.by.length <= 60
+        && Number.isInteger(data.at) && Math.abs(data.at - Date.now()) < 3600000 && (data.gid == null ? false : data.gid === g);
+      if (ok) return; throw deny();
+    }
     if (s[0] === 'comps' && s.length === 4) {
       const comp = store['comps/' + s[1]]; if (!comp || comp.status !== 'open') throw deny('This competition is closed.');
       if (s[2] === 'entries') {
@@ -132,6 +141,14 @@ export async function init(cfg){
       if (!m.has(path)) m.set(path, new Set()); m.get(path).add(cb);
       setTimeout(() => cb(isDoc ? (store[path] ? { id: segs(path).pop(), path, data: store[path] } : null) : listCol(path)), 0);
       return () => m.get(path).delete(cb);
+    },
+    // The latest n documents of a collection, newest first (the message board only reads what it shows).
+    watchRecent(path, n, cb){
+      const wrap = list => list.slice().sort((a, b) => (b.data.at || 0) - (a.data.at || 0)).slice(0, n);
+      const f = list => cb(wrap(list));
+      if (!colW.has(path)) colW.set(path, new Set()); colW.get(path).add(f);
+      setTimeout(() => f(listCol(path)), 0);
+      return () => colW.get(path).delete(f);
     },
     watchGroup(name, cb){ if (!grpW.has(name)) grpW.set(name, new Set()); grpW.get(name).add(cb); setTimeout(() => cb(listGroup(name)), 0); return () => grpW.get(name).delete(cb); },
     async set(path, data){ check(path, data); store[path] = JSON.parse(JSON.stringify(data)); persist(); fire(path); },
