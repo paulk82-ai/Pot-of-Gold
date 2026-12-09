@@ -63,10 +63,8 @@ a{color:var(--fairway)}
 /* Header band */
 .band{background:var(--band);color:var(--band-ink)}
 .band .wrap{display:flex;align-items:flex-end;justify-content:space-between;gap:12px;padding-block:calc(18px + env(safe-area-inset-top,0px)) 16px}
-.club{font-size:11px;font-weight:600;font-stretch:120%;letter-spacing:.15em;text-transform:uppercase;color:var(--band-muted);display:flex;align-items:center;gap:8px}
-.club svg{width:14px;height:14px;stroke:var(--band-muted);fill:none;stroke-width:1.8}
-.apptitle .gold{color:var(--band-gold)}
-.apptitle{font-family:var(--display);font-stretch:64%;font-weight:800;font-size:34px;line-height:.92;text-transform:uppercase;margin:6px 0 0;letter-spacing:.005em}
+.apptitle{margin:0;line-height:0;min-width:0}
+.apptitle img{display:block;height:46px;width:auto;max-width:100%}
 .role{font-size:10px;font-weight:700;font-stretch:118%;letter-spacing:.12em;text-transform:uppercase;border:1px solid var(--band-line);background:var(--band-line);color:var(--band-ink);padding:5px 9px;border-radius:999px;white-space:nowrap;margin-bottom:3px}
 .banner{background:var(--warn-bg);color:var(--warn)}
 .testbanner{padding:10px 12px;border-radius:10px;margin:0 0 12px;line-height:1.45}
@@ -569,7 +567,7 @@ details.course[open] summary::after{content:"Hide"}
 body.with-keypad .toast{bottom:calc(170px + env(safe-area-inset-bottom,0px))}
 @media (prefers-reduced-motion: reduce){.toast{transition:none}}
 @media (min-width:600px){
-  .apptitle{font-size:42px}
+  .apptitle img{height:56px}
   .feature{grid-template-columns:88px minmax(0,1fr);padding:20px}
   .feat-name{font-size:34px}
   .tiles{grid-template-columns:repeat(6,minmax(0,1fr))}
@@ -891,6 +889,12 @@ img.zoomable{cursor:zoom-in}
 .bkrow>span{display:flex;flex-direction:column;min-width:0;gap:2px} .bkrow small{font-size:12px;color:var(--muted)}
 .bkrow.changed,.bkrow.missing{background:var(--warn-bg)} .bkrow .bkholes{font-family:ui-monospace,monospace;font-size:11px}
 
+/* The coin sits faintly behind every page, bottom right. Cards cover it, so it only shows in the gaps. */
+body::before{content:"";position:fixed;z-index:-1;pointer-events:none;right:-130px;bottom:calc(60px + env(safe-area-inset-bottom,0px));width:400px;height:400px;background:url(icons/watermark-light.svg) center/contain no-repeat;opacity:.075}
+@media (prefers-color-scheme: dark){:root:not([data-theme="light"]) body::before{background-image:url(icons/watermark-dark.svg);opacity:.06}}
+:root[data-theme="dark"] body::before{background-image:url(icons/watermark-dark.svg);opacity:.06}
+@media print{body::before{display:none}}
+
 .pushnag{background:var(--gold-bg);border:1px solid color-mix(in srgb,var(--gold) 35%,transparent);border-radius:14px;padding:14px;margin:0 0 16px;display:flex;flex-direction:column;gap:8px}
 .pushnag>b{font-size:16px;color:var(--gold)} .pushnag p{margin:0;font-size:14px;line-height:1.45}
 .pushlist{margin:0;padding-left:18px;font-size:14px;line-height:1.5}
@@ -899,10 +903,7 @@ img.zoomable{cursor:zoom-in}
 <body>
 <header class="band">
   <div class="wrap">
-    <div>
-      <div class="club"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 21V3"/><path d="M7 4h10l-2.5 3.5L17 11H7"/></svg>Monthly golf competition</div>
-      <h1 class="apptitle">Pot of <span class="gold">Gold</span></h1>
-    </div>
+    <h1 class="apptitle"><img src="icons/logo-h.svg" alt="Pot of Gold, monthly golf competition" width="264" height="46"></h1>
     <div class="band-right"><span class="role" id="role" hidden></span><span id="acct"></span></div>
   </div>
 </header>

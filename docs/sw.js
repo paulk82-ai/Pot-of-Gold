@@ -1,7 +1,7 @@
 // Keeps the app's own files on the phone so it opens quickly and works with a weak signal.
 // League data is handled by Firebase's own offline cache, not by this file.
-const VERSION = 'rgc-v88';
-const SHELL = ['./', './index.html', './app.js', './config.js', './backend-firebase.js', './backend-mock.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png'];
+const VERSION = 'rgc-v89';
+const SHELL = ['./', './index.html', './app.js', './config.js', './backend-firebase.js', './backend-mock.js', './manifest.webmanifest', './icons/icon-192.png', './icons/icon-512.png', './icons/apple-touch-icon.png', './icons/favicon.png', './icons/logo-h.svg', './icons/coin.svg', './icons/watermark-light.svg', './icons/watermark-dark.svg'];
 
 self.addEventListener('install', e => {
   e.waitUntil(caches.open(VERSION).then(c => c.addAll(SHELL)).then(() => self.skipWaiting()));

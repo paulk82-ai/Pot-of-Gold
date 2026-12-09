@@ -252,6 +252,12 @@ Every night at 3am, `scripts/backup.mjs` (`.github/workflows/backup.yml`) saves 
 
 **More → Backups** shows the last backup. Pick a night, a month and a round to see every card that differs from that night's copy (and the round's holes or format), then put back one golfer's card or the whole round. Nothing changes until you tap Restore; cards added since are left alone. You can also download everything as a spreadsheet, or a full copy.
 
+## Logo
+
+The logo is a gold coin stamped with a P: the stem is a golf flagstick, the bowl is the flag, and the ball sits in the P. The name is set in a serif, "POT of GOLD". It shows in the app header, as the home-screen icon (`docs/icons/`), faintly behind every page, and on the shared results picture.
+
+The `brand/` folder has everything for flyers, posters and the WhatsApp group picture: SVG (sharp at any size, for printers) and PNG (3000 px wide, transparent) versions of the logo on dark and light backgrounds, one-colour versions in green and white, the round stamp, the coin on its own and the app icon. Use the "on dark" files on the dark green and the "on light" files on white or cream.
+
 ## Updates
 
 When a new version is put online, phones that have the app open show **A new version of the app is ready → Update now**. Otherwise they pick it up the next time the app is opened.
@@ -271,7 +277,8 @@ When a new version is put online, phones that have the app open show **A new ver
 | `docs/backend-firebase.js` | Sign-in, database and Gemini scanning via Firebase |
 | `docs/backend-mock.js` | Sample mode (`?sample=1`), kept on the phone only |
 | `docs/config.js` | Your Firebase details |
-| `docs/sw.js`, `docs/manifest.webmanifest`, `docs/icons/` | Install and offline support |
+| `docs/sw.js`, `docs/manifest.webmanifest`, `docs/icons/` | Install and offline support, app icons and logo files |
+| `brand/` | The logo for flyers and posters (SVG and PNG) |
 | `firestore.rules` | Security rules for Firestore |
 | `scripts/notify.mjs`, `.github/workflows/reminders.yml` | Golfers' phone reminders, sent each evening by GitHub |
 | `scripts/results.mjs`, `.github/workflows/results.yml` | Round results to golfers' phones when a round is closed |

@@ -2805,6 +2805,7 @@ async function resultsPic(c, n){
   const wrap = (t, X, Y, max, lh) => { const words = t.split(' '); let line = ''; let y = Y; words.forEach(w => { const test = line ? line + ' ' + w : w; if (x.measureText(test).width > max && line) { x.fillText(line, X, y); line = w; y += lh; } else line = test; }); if (line) x.fillText(line, X, y); return y; };
   const rb = roundBoard(c, n); const rc = rcfg(c, n); const u = unitFor(rc.format) || ''; const L = 68;
   x.fillStyle = C.band; x.fillRect(0, 0, W, H); x.textBaseline = 'alphabetic';
+  try { const coin = await new Promise((ok, no) => { const im = new Image(); im.onload = () => ok(im); im.onerror = no; im.src = 'icons/coin.svg'; }); x.drawImage(coin, W - L - 92, 26, 92, 92); } catch (_) {}
   font(700, 26); x.fillStyle = C.gold; x.fillText('POT OF GOLD · RATHSALLAGH', L, 96);
   fit(`ROUND ${n} RESULTS`, 800, 124, W - 2 * L, true); x.fillStyle = '#FFFFFF'; x.fillText(`ROUND ${n} RESULTS`, L, 214);
   font(400, 30); x.fillStyle = C.mute; x.fillText(`${c.name} · ${rc.holes.length} holes · ${rb.ranked.length} card${rb.ranked.length === 1 ? '' : 's'} in`, L, 266);
