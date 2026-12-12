@@ -630,10 +630,10 @@ function resolveRole(){
 let dataUnsubs = [];
 function stopDataOnly(){ dataUnsubs.forEach(f => { try { f(); } catch (_) {} }); dataUnsubs = []; }
 function startData(){
-  stopDataOnly(); D.messages = []; delete S.loaded.messages;
+  stopDataOnly(); D.messages = []; delete S.loaded.messages; Object.keys(OBX).forEach(k => delete OBX[k]); obLoad().then(flushOutbox);
   const err = e => { console.warn(e); toast('Some data could not load. Pull to refresh or reopen the app.'); };
   const coll = (path, key) => dataUnsubs.push(be.watch(path, docs => { D[key] = {}; docs.forEach(d => D[key][d.id] = Object.assign({}, d.data, {id:d.id}, key === 'golfers' && d.data && d.data.name ? {name: nice(d.data.name)} : {})); S.loaded[key] = true; MEMO = {}; render(); if (key === 'comps' || key === 'golfers') scheduleCreditSync(); }, err));
-  const group = (name, key) => dataUnsubs.push(be.watchGroup(name, docs => { D[key] = {}; docs.forEach(d => { const s = d.path.split('/'); const cid = s[1]; D[key][cid + '/' + d.id] = Object.assign({}, d.data, {id:d.id, compId:cid}); }); S.loaded[key] = true; MEMO = {}; render(); if (key === 'entries') scheduleCreditSync(); }, err));
+  const group = (name, key) => dataUnsubs.push(be.watchGroup(name, docs => { D[key] = {}; docs.forEach(d => { const s = d.path.split('/'); const cid = s[1]; D[key][cid + '/' + d.id] = Object.assign({}, d.data, {id:d.id, compId:cid}); }); S.loaded[key] = true; MEMO = {}; render(); if (key === 'entries') scheduleCreditSync(); if (key === 'cards' && Object.keys(OBX).length) flushOutbox(); }, err));
   coll('golfers', 'golfers'); coll('comps', 'comps');
   if (S.adminRole) { const wait = setInterval(() => { if (S.loaded.golfers && S.loaded.comps && S.loaded.entries && S.loaded.cards && S.loaded.settings) { clearInterval(wait); if (!S.hcpSynced) { S.hcpSynced = true; syncHandicaps(); } } }, 800); dataUnsubs.push(() => clearInterval(wait)); }
   group('entries', 'entries'); group('cards', 'cards');
@@ -917,6 +917,7 @@ function nextStep(c){
   if (cardLocked(card) || roundShut(card)) return sc.valid || cardCounts(c.id, open.n, me) ? mk(6, `Round ${open.n} done`, 'Your card counts. Well played!', '', 'done') : mk(6, `Round ${open.n} is closed`, "Your card wasn't finished in time, so this round doesn't count. Your best rounds still count.", '', 'missed');
   if (!sc.complete) return mk(3, 'Enter your scores', sc.filled ? `${sc.filled} of ${sc.rc.holes.length} holes in. Carry on from where you left off.` : `Type in your score for each hole, by ${deadlineText(card) || 'midnight'}.`, `<button class="btn primary block big" data-act="nextScores" ${at}>${sc.filled ? 'Carry on entering' : 'Enter my scores'}</button>`);
   if (!sc.marked) return mk(4, 'Add your marker', "Type your marker's name and tick that they've signed your card.", `<button class="btn primary block big" data-act="openCard" ${at}>Add my marker</button>`);
+  if (!sc.photoOk && photoPending(card)) return mk(5, 'Photo saved on your phone', `It hasn't gone up yet, probably no signal. It uploads by itself as soon as you have signal, so there's nothing to send and nobody to chase. It needs to be up by ${deadlineText(card) || 'midnight'}, so keep the app on your phone. Your card counts once it's uploaded.`, `<button class="btn primary block big" data-act="uploadNow">Try uploading now</button>`);
   if (!sc.photoOk) return mk(5, 'Upload a photo of your card', 'Take a photo of your signed card and upload it here. The organiser checks it against your scores. It only counts once it\'s uploaded.', `<button class="btn primary block big" data-act="sendCard" ${at}>${ICONS.camera}Upload my card</button>`);
   return mk(6, `All done for round ${open.n}`, 'Your card counts. Well played!', '', 'done');
 }
@@ -963,13 +964,13 @@ function myRoundHtml(c, open, only){
     h += only ? `<p class="hint">Tap this before you tee off. This card is just for the 2's, not the monthly competition. ${signRule('Enter it')} by midnight that day.</p>`
       : `<p class="hint">Tap this before you tee off. You get one go at this round. ${signRule('Enter it')} by midnight that day, or it doesn't count.${twosOn() ? (twosIn(twosOf(c.id, open.n, me)) ? " You're in the 2's this round." : twosWindowOpen(c.id, open.n, me) ? " It'll ask about the 2's club." : '') : ''}</p>`;
   } else if (cardStarted(card) || (card && card.scores && Object.keys(card.scores).length)) {
-    const status = done ? `${val} · signed by ${markerName(card)}` : late ? "Not finished by midnight, so it doesn't count" : !sc.filled ? 'No scores yet' : !sc.complete ? `Thru ${sc.filled} of ${sc.rows.length} holes` : sc.nr ? 'No return (picked up)' : needPhoto ? `${val} · send your card to the organiser` : `${val} · not ticked as signed yet`;
+    const status = done ? `${val} · signed by ${markerName(card)}` : late ? "Not finished by midnight, so it doesn't count" : !sc.filled ? 'No scores yet' : !sc.complete ? `Thru ${sc.filled} of ${sc.rows.length} holes` : sc.nr ? 'No return (picked up)' : needPhoto ? (photoPending(card) ? `${val} · photo saved on your phone, uploading when you have signal` : `${val} · upload a photo of your card`) : `${val} · not ticked as signed yet`;
     const timing = cardStarted(card) ? (late ? `Started ${whenText(card.startedAt)} · locked at midnight` : `Started ${whenText(card.startedAt)} · enter by ${deadlineText(card)}`) : '';
     h += `<div class="mycard ${done ? 'ok' : late || sc.complete ? 'warn' : ''}"><span class="label">${label}</span><b>${esc(status)}</b>${timing ? `<small>${esc(timing)}</small>` : ''}${done ? `<span class="okmark">${only ? 'In' : 'Counts'}</span>` : ''}</div>`;
     if (late) h += `<button class="btn block" data-act="openCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">View my card</button>`;
     else if (ns) { if (sc.filled) h += `<button class="btn block" data-act="openCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">Open my card</button>`; }
     else {
-      if (needPhoto) h += `<button class="btn primary block big" data-act="sendCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">${ICONS.camera}Upload a photo of my card</button>`;
+      if (needPhoto) h += photoPending(card) ? `<button class="btn primary block big" data-act="uploadNow">Try uploading now</button>` : `<button class="btn primary block big" data-act="sendCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">${ICONS.camera}Upload a photo of my card</button>`;
       h += `<button class="btn ${needPhoto ? '' : 'primary'} block big" style="margin-top:8px" data-act="openCard" data-cid="${cid}" data-round="${open.n}" data-gid="${esc(me)}">${sc.filled ? 'Open my card' : 'Enter my scores'}</button>`;
       if (!done) h += `<p class="hint">Get your card signed by your marker, then enter your scores by ${esc(deadlineText(card) || 'midnight')}. Add the marker's name, tick that it's signed${photoRequired(card) ? ', and upload a photo of the card' : ''}.</p>`;
     }
@@ -2260,7 +2261,7 @@ const PHOTO_FROM = Date.parse('2026-11-08T09:00:00Z');
 function photoRequired(card){ const k = cfg(); if (k.photoRequired === false || !card || !cardStarted(card)) return false; return msOf(card.startedAt) >= (Number(k.photoFrom) || PHOTO_FROM); }
 function photoRule(){ return cfg().photoRequired !== false; }
 function signRule(first){ return photoRule() ? `${first}, tick it as signed and upload a photo of the card` : `${first} and tick it as signed`; }
-function photoOk(card){ return !photoRequired(card) || !!(card && (card.photoAt || card.photoOk)); }
+function photoOk(card){ return !photoRequired(card) || !!(card && (card.photoOk || (card.photoAt && !photoPending(card)))); }
 function photoPath(cid, round, gid){ return `comps/${cid}/photos/${round}_${gid}`; }
 const PHOTO_W = {};
 function watchPhoto(cid, round, gid){ const p = photoPath(cid, round, gid); if (PHOTO_W[p]) return; PHOTO_W[p] = be.watch(p, d => { const was = D.photos[p]; D.photos[p] = d ? d.data : null; if (!was !== !D.photos[p] || (was && D.photos[p] && was.at !== D.photos[p].at)) render(); }, () => { D.photos[p] = null; }) || (() => {}); }
@@ -2309,7 +2310,8 @@ function photoBlockHtml(sc, cid, round, gid, W){
   const sendBtn = (label, cls) => `<button class="btn ${cls}" data-act="sendCard" ${at}>${ICONS.camera}${label}</button>`;
   const chkBtn = `<button class="btn small primary" data-act="checkStored" ${at}>Check it</button>`;
   const upBtn = (label, cls) => `<button class="btn ${cls || 'small'}" data-act="uploadCard" ${at}>${ICONS.camera}${label}</button>`;
-  const chk = checkedBy(card);
+  const chk = checkedBy(card); const pend = mineW ? OBX[obKey(cid, round, gid)] : null;
+  if (pend) return `<div class="cardphoto need"><span class="cp-thumb"><img src="${esc(pend.img)}" alt="Your photo of the card, saved on your phone"></span><div class="cp-text"><b>Saved on your phone</b><small>Waiting for signal. It uploads by itself, then your card counts. It needs to be up by ${esc(deadlineText(card) || 'midnight')}.</small><div class="cp-btns"><button class="btn small primary" data-act="uploadNow">Try uploading now</button></div></div></div>`;
   if (photo && photo.img) return `<div class="cardphoto ok"><button class="cp-thumb" data-act="photoView" aria-label="View the photo of the card"><img src="${esc(photo.img)}" alt="Photo of the signed card"></button><div class="cp-text"><b>${chk ? 'Checked against the card' : 'Photo of the card'}</b><small>${esc(chk ? 'By the organiser · ' + whenText(card.scanned.at) : 'Uploaded ' + whenText(photo.at) + (S.isAdmin ? ' · not checked yet' : ''))}</small>${admin ? `<div class="cp-btns">${chk ? '' : chkBtn}${upBtn(chk ? 'Upload again' : 'Upload a different photo')}</div>` : mineW && !chk ? sendBtn('Upload again', 'small') : ''}</div></div>`;
   if (card.photoAt) return `<div class="cardphoto ok"><div class="cp-text"><b>Sent to the organiser</b><small>${esc(whenText(card.photoAt))}${S.isAdmin ? (chk ? ' · checked' : ' · not checked yet') : ''}</small>${mineW ? sendBtn('Upload a photo', 'small') : admin && !chk ? `<div class="cp-btns">${chkBtn}${upBtn('Upload card')}</div>` : admin ? upBtn('Upload again') : ''}</div></div>`;
   if (card.photoOk) return `<div class="cardphoto ok"><div class="cp-text"><b>Counts without being sent</b><small>The organiser okayed this card.</small>${admin ? upBtn('Upload card') : ''}</div></div>`;
@@ -2319,8 +2321,8 @@ function photoBlockHtml(sc, cid, round, gid, W){
 }
 
 /* ---------- Sending the card, and the organiser's Upload card ----------
-   Golfers type their scores in, tick signed, then upload a photo of the card (saved with the card; WhatsApp is the fallback) (the phone's
-   share menu). Sending is recorded on the card (photoAt, with an empty photo record), and the card counts from then.
+   Golfers type their scores in, tick signed, then upload a photo of the card. The photo is kept on their phone first and
+   uploads by itself, so no signal is fine (see the photo outbox below). It's saved with the card (photoAt), and the card counts from then.
    The organiser saves the photo from WhatsApp and uploads it: the scanner reads the strokes, the app works out the
    points with the app's handicap (any handicap or points written on the card are ignored), and flags each hole that
    differs from what the golfer entered. Checking saves the photo with the card and notes it as checked. */
@@ -2328,36 +2330,69 @@ function rangeText(hs){ const a = hs.slice().sort((x, y) => x - y); const out = 
   while (i < a.length) { let j = i; while (j + 1 < a.length && a[j + 1] === a[j] + 1) j++; out.push(j > i ? `${a[i]}–${a[j]}` : `${a[i]}`); i = j + 1; }
   return out.join(', '); }
 function checkedBy(card){ const s = card && card.scanned; return !!(s && typeof s === 'object' && s.by === 'organiser' && JSON.stringify(s.scores || {}) === JSON.stringify(card.scores || {})); }
-function sendText(ctx){ const c = D.comps[ctx.cid]; const sc = c ? scoreCard(c, ctx.round, ctx.gid) : null; const u = sc ? unitFor(sc.rc.format) : '';
-  return `Pot of Gold · ${gName(ctx.gid)} · ${c ? c.name : ''} round ${ctx.round}${sc && sc.filled ? ` · ${cardValueText(sc)}${u ? ' ' + u : ''}` : ''}${sc && sc.card && markerName(sc.card) ? ` · marker ${markerName(sc.card)}` : ''}`; }
-// Phones are fussy about what they'll share: make a plain JPEG with a proper name before the golfer taps Share.
-async function prepareShare(sh){
-  try {
-    const ph = await compressImage(sh.file, 1800, 2500000); const bin = atob(ph.img.split(',')[1]); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
-    const nm = `Pot-of-Gold-${gName(sh.ctx.gid).replace(/[^A-Za-z0-9]+/g, '-')}-R${sh.ctx.round}.jpg`;
-    sh.shareFile = new File([u8], nm, {type: 'image/jpeg', lastModified: Date.now()});
-  } catch (e) { console.warn(e); sh.shareFile = sh.file; }
-  if (sh.phase === 'preparing') sh.phase = 'ready'; if (S.sheet === sh) renderSheet();
+/* ---------- Photo outbox ----------
+   A golfer's photo of their card is kept on their phone (IndexedDB) the moment they take it, then uploaded. With no signal
+   it simply waits there and uploads by itself later: when the app opens, when the phone comes back online, and every
+   45 seconds while anything is waiting. Until it's really uploaded the card shows "saved on your phone" and doesn't
+   count yet (photoOk looks at photoPending), so nobody is told it's in when it isn't. */
+const OBX = {};
+const OB_INFLIGHT = new Set();
+let OB_DB = null;
+const obKey = (cid, round, gid) => `${cid}/${round}_${gid}`;
+function obDb(){ if (!OB_DB) OB_DB = new Promise(res => { try { const rq = indexedDB.open('rgc-outbox', 1); rq.onupgradeneeded = () => rq.result.createObjectStore('photos', {keyPath: 'id'}); rq.onsuccess = () => res(rq.result); rq.onerror = rq.onblocked = () => res(null); } catch (_) { res(null); } }); return OB_DB; }
+async function obTx(mode, fn){ const db = await obDb(); if (!db) return null;
+  return new Promise(res => { try { const tx = db.transaction('photos', mode); const rq = fn(tx.objectStore('photos')); tx.oncomplete = () => res(rq && rq.result !== undefined ? rq.result : true); tx.onerror = tx.onabort = () => res(null); } catch (_) { res(null); } }); }
+const obSave = rec => obTx('readwrite', st => st.put(rec));
+const obRemove = id => obTx('readwrite', st => st.delete(id));
+async function obLoad(){ if (!S.user) return; const all = await obTx('readonly', st => st.getAll()); (Array.isArray(all) ? all : []).forEach(r => { if (r && r.uid === S.user.uid && r.img) OBX[obKey(r.cid, r.round, r.gid)] = r; }); MEMO = {}; render(); }
+function photoPending(card){ return !!(card && OBX[obKey(card.compId, card.round, card.golferId)]); }
+async function queuePhoto(cid, round, gid, file, sh){
+  const lim = SAMPLE ? [800, 160000] : [1400, 700000]; let ph;
+  try { ph = await compressImage(file, lim[0], lim[1]); } catch (e) { toast("Couldn't read that photo. Try taking it again."); return 'bad'; }
+  if (!ph || ph.img.length > 1000000) { toast('That photo is too big. Try taking it again.'); return 'bad'; }
+  const rec = {id: `${S.user.uid}|${obKey(cid, round, gid)}`, uid: S.user.uid, cid, round: Number(round), gid, img: ph.img, w: ph.w, h: ph.h, at: Date.now()};
+  rec.sheet = sh || null; OBX[obKey(cid, round, gid)] = rec; MEMO = {};
+  await obSave(Object.assign({}, rec, {sheet: undefined}));   // on the phone first, before anything is sent
+  render();
+  return sendOutbox(rec, 12000);
 }
-async function markSent(ctx){
-  const {cid, round, gid} = ctx; const card = cardOf(cid, round, gid); if (!card) { toast('Tap Start my round first.'); return false; } if (card.photoAt) return true;
-  const p = photoPath(cid, round, gid); const before = cardCounts(cid, round, gid);
-  if (!(D.photos[p] && D.photos[p].img)) {
-    try { await be.set(p, {compId:cid, golferId:gid, round:Number(round), img:'', w:0, h:0, at:Date.now(), by:S.user.uid}); }
-    catch (e) { console.warn(e); toast(cardLocked(card) ? "This card locked at midnight, so it can't be sent now." : errText(e)); return false; }
-  }
-  const cp = `comps/${cid}/cards/${round}_${gid}`; const data = Object.assign(cardBase(cid, round, gid), {photoAt: Date.now(), updatedAt: Date.now(), updatedBy: S.user.uid});
-  if (!(await put(cp, data))) return false; localSet(cp, data); notifyIfDone(cid, round, gid, before); render(); return true;
+// Send one waiting photo and its card update together. Resolves 'sent', or 'queued' once `wait` ms pass without an answer
+// (offline: the write just waits, and carries on by itself when there's signal), or 'failed' if the rules refuse it.
+function sendOutbox(rec, wait){
+  const k = obKey(rec.cid, rec.round, rec.gid); if (OB_INFLIGHT.has(k)) return Promise.resolve('queued');
+  const card = cardOf(rec.cid, rec.round, rec.gid);
+  if (!card) { if (S.loaded.cards) { obRemove(rec.id); delete OBX[k]; MEMO = {}; render(); return Promise.resolve('failed'); } return Promise.resolve('queued'); }
+  OB_INFLIGHT.add(k);
+  const run = (async () => {
+    try {
+      const p = photoPath(rec.cid, rec.round, rec.gid); const cp = `comps/${rec.cid}/cards/${rec.round}_${rec.gid}`;
+      const photo = {compId: rec.cid, golferId: rec.gid, round: rec.round, img: rec.img, w: rec.w, h: rec.h, at: rec.at, by: rec.uid};
+      const cdata = Object.assign(cardBase(rec.cid, rec.round, rec.gid), {photoAt: Date.now(), updatedAt: Date.now(), updatedBy: rec.uid});
+      await be.batch([{path: p, data: noId(photo)}, {path: cp, data: noId(cdata)}]);
+      await obRemove(rec.id); delete OBX[k]; D.photos[p] = photo; localSet(cp, cdata); MEMO = {};
+      notifyIfDone(rec.cid, rec.round, rec.gid, false); render();
+      const sh = rec.sheet; if (sh && S.sheet === sh) { sh.phase = 'sent'; renderSheet(); } else toast('Your card photo is uploaded. Thanks!');
+      return 'sent';
+    } catch (e) {
+      console.warn('photo upload', e);
+      if (/permission|insufficient/i.test(String(e && (e.code || e.message)))) {
+        await obRemove(rec.id); delete OBX[k]; MEMO = {}; render();
+        toast(cardLocked(card) ? "This card locked at midnight, so the photo couldn't be added. Tell the organiser." : "The photo couldn't be saved. Let the organiser know."); return 'failed'; }
+      return 'queued';
+    } finally { OB_INFLIGHT.delete(k); }
+  })();
+  return Promise.race([run, new Promise(r => setTimeout(() => r('queued'), wait))]);
 }
-// The golfer's photo goes straight into the app, saved with their card. If that fails (no signal, say), they can
-// still share it to the organiser on WhatsApp, and the organiser uploads it.
+function flushOutbox(){ if (!S.user || S.phase !== 'app') return; Object.values(OBX).forEach(rec => { if (rec.uid === S.user.uid) sendOutbox(rec, 0); }); }
+setInterval(() => { if (Object.keys(OBX).length && !document.hidden) flushOutbox(); }, 45000);
+window.addEventListener('online', flushOutbox);
+document.addEventListener('visibilitychange', () => { if (!document.hidden) flushOutbox(); });
+// The golfer's photo goes into the outbox, then up to the app. No signal is fine: it waits on the phone and uploads by itself.
 async function uploadOwn(sh){
-  const {cid, round, gid} = sh.ctx; const ok = await saveCardPhoto(cid, round, gid, sh.file, true);
-  if (S.sheet !== sh) return; if (ok) { sh.phase = 'sent'; renderSheet(); return; }
-  sh.upErr = true; sh.phase = 'preparing'; renderSheet(); prepareShare(sh);
+  const {cid, round, gid} = sh.ctx; const r = await queuePhoto(cid, round, gid, sh.file, sh);
+  if (S.sheet !== sh) return;
+  if (r === 'sent') { sh.phase = 'sent'; renderSheet(); } else if (r === 'queued') { sh.phase = 'queued'; renderSheet(); } else closeSheet();
 }
-// The golfer's last step: Done. If the card is entered, signed and the photo is in, a thank-you and nothing more to do;
-// otherwise what's still missing, with the button for it.
 function finishedHtml(){ return `<div class="finished"><span class="tick" aria-hidden="true">✓</span><h3>Your card is in. Thank you!</h3><p>Your scores are entered, your marker has signed${photoRule() ? ' and the photo of your card is uploaded' : ''}. There's nothing more to do.</p></div>`; }
 function sheetFinish(){
   const {cid, round, gid} = S.sheet.ctx; const c = D.comps[cid]; if (!c) return null; const sc = scoreCard(c, round, gid); const card = sc.card;
@@ -2365,23 +2400,18 @@ function sheetFinish(){
   const at = `data-cid="${esc(cid)}" data-round="${round}" data-gid="${esc(gid)}"`;
   const item = (ok, text) => `<li class="${ok ? 'fin-ok' : 'fin-todo'}"><span aria-hidden="true">${ok ? '✓' : ''}</span>${text}</li>`;
   return `<h3>Nearly there</h3><p class="sub">Round ${round} · your card counts once all of these are done, by ${esc(deadlineText(card) || 'midnight')}.</p>
-    <ul class="finlist">${item(sc.complete, sc.complete ? `All ${sc.rc.holes.length} holes entered` : `Enter all ${sc.rc.holes.length} holes (${sc.filled} in so far)`)}${item(sc.marked, sc.marked ? `Signed by ${esc(markerName(card))}` : "Add your marker's name and tick that they've signed")}${photoRequired(card) ? item(photoOk(card), photoOk(card) ? 'Photo of your card uploaded' : 'Upload a photo of your signed card') : ''}</ul>
-    ${photoRequired(card) && !photoOk(card) && sc.complete && sc.marked ? `<button class="btn primary block big" data-act="sendCard" ${at}>${ICONS.camera}Upload a photo of my card</button>` : `<button class="btn primary block big" data-act="closeSheet">OK</button>`}`;
+    <ul class="finlist">${item(sc.complete, sc.complete ? `All ${sc.rc.holes.length} holes entered` : `Enter all ${sc.rc.holes.length} holes (${sc.filled} in so far)`)}${item(sc.marked, sc.marked ? `Signed by ${esc(markerName(card))}` : "Add your marker's name and tick that they've signed")}${photoRequired(card) ? item(photoOk(card), photoOk(card) ? 'Photo of your card uploaded' : photoPending(card) ? 'Photo saved on your phone, waiting for signal to upload' : 'Upload a photo of your signed card') : ''}</ul>
+    ${photoRequired(card) && !photoOk(card) && sc.complete && sc.marked ? (photoPending(card) ? `<button class="btn primary block big" data-act="uploadNow">Try uploading now</button>` : `<button class="btn primary block big" data-act="sendCard" ${at}>${ICONS.camera}Upload a photo of my card</button>`) : `<button class="btn primary block big" data-act="closeSheet">OK</button>`}`;
 }
 function sheetSend(){
   const sh = S.sheet; const c = D.comps[sh.ctx.cid]; if (!c) return null; const {round, gid} = sh.ctx;
-  let h = `<h3>${sh.upErr ? 'Send your card' : 'Upload your card'}</h3><p class="sub">${esc(c.name)} · Round ${round}</p>`;
+  let h = `<h3>Upload your card</h3><p class="sub">${esc(c.name)} · Round ${round}</p>`;
   if (sh.thumbs && sh.thumbs.length) h += `<div class="thumbs">${sh.thumbs.map(u => `<img src="${esc(u)}" alt="Photo of your card">`).join('')}</div>`;
   if (sh.phase === 'sent') { const sc = scoreCard(c, round, gid); const ok = cardCounts(c.id, round, gid);
     if (ok) return finishedHtml() + `<button class="btn primary block big" data-act="finishHome">Back to Home</button>`;
-    return h + `<p class="notebox"><b>${sh.upErr ? 'Sent to the organiser.' : "Uploaded. The organiser will check it against your scores."}</b> ${ok ? 'Your card counts now.' : !sc.complete ? 'Finish entering your scores so it counts.' : !sc.marked ? "Add your marker's name and tick that it's signed so it counts." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
-  if (sh.phase === 'uploading') return h + `<div class="reading"><span class="pulse"></span><p><b>Uploading the photo…</b></p></div>`;
-  if (sh.upErr && sh.phase !== 'sent') h += `<p class="errbox">The photo couldn't be uploaded (check your signal). Send it to the organiser on WhatsApp instead, and they'll add it for you.</p><button class="textbtn" style="display:block;margin:-4px 0 12px" data-act="retryUpload">Or try uploading again</button>`;
-  if (sh.phase === 'preparing') return h + `<div class="reading"><span class="pulse"></span><p><b>Getting the photo ready…</b></p></div>`;
-  if (sh.phase === 'manual') { if (!sh.saveUrl) { try { sh.saveUrl = URL.createObjectURL(sh.shareFile || sh.file); (sh.thumbs = sh.thumbs || []); } catch (_) {} }
-    return h + `<p class="errbox">Your phone's share menu didn't open.</p><p class="hint" style="margin:-4px 0 12px">Save the photo to your phone, open WhatsApp and send it to the organiser. Then come back and tap I've sent it.${sh.shareErr ? ` (${esc(sh.shareErr)})` : ''}</p>
-      ${sh.saveUrl ? `<a class="btn block" href="${esc(sh.saveUrl)}" download="${esc((sh.shareFile && sh.shareFile.name) || 'Pot-of-Gold-card.jpg')}">Save the photo</a>` : ''}<a class="btn block" style="margin-top:8px" href="https://wa.me/?text=${encodeURIComponent(sendText(sh.ctx))}" target="_blank" rel="noopener">Open WhatsApp</a><button class="btn primary block" style="margin-top:8px" data-act="sentManual">I've sent it</button><button class="textbtn" style="display:block;margin:10px auto 0" data-act="shareCard">Try the share menu again</button>`; }
-  return h + `<p style="margin:12px 0 10px">Now share it to the organiser.</p><button class="btn primary block big" data-act="shareCard">${ICONS.share}Share the photo</button><p class="hint" style="margin-top:10px">Opens your phone's share menu. Pick <b>WhatsApp</b>, then the organiser (not the group), and send.</p>`;
+    return h + `<p class="notebox"><b>Uploaded. The organiser will check it against your scores.</b> ${!sc.complete ? 'Finish entering your scores so it counts.' : !sc.marked ? "Add your marker's name and tick that it's signed so it counts." : ''}</p><button class="btn block" data-act="closeSheet">Done</button>`; }
+  if (sh.phase === 'queued') return h + `<p class="notebox"><b>Saved on your phone.</b> There's no signal right now, so it hasn't gone up yet. It uploads by itself as soon as you have signal. There's nothing to send and nobody to chase, but it has to be up by ${esc(deadlineText(cardOf(sh.ctx.cid, round, gid)) || 'midnight')}, so keep the app on your phone. Your card counts once it's uploaded.</p><button class="btn primary block" data-act="uploadNow">Try uploading now</button><button class="textbtn" style="display:block;margin:10px auto 0" data-act="closeSheet">Done</button>`;
+  return h + `<div class="reading"><span class="pulse"></span><p><b>Saving and uploading the photo…</b></p></div>`;
 }
 function uploadPrompt(c, round, gid){
   const holes = rcfg(c, round).holes; const k = cfg().course;
@@ -2943,13 +2973,9 @@ const ACT = {
   sendCard(el){ const ctx = {cid: el.dataset.cid, round: Number(el.dataset.round), gid: el.dataset.gid || S.myGid}; const card = cardOf(ctx.cid, ctx.round, ctx.gid);
     if (!card || !cardStarted(card)) { toast('Tap Start my round first.'); return; } if (cardLocked(card)) { toast('This card locked at midnight.'); return; }
     PHOTO_PENDING = Object.assign(ctx, {mode:'send'}); openSheet({type:'pickSrc', kind:'send'}); },
-  async shareCard(){ const sh = S.sheet; if (!sh || sh.type !== 'send' || !sh.file || sh.phase === 'preparing') return; const f = sh.shareFile || sh.file; let shared = false;
-    // Share the photo on its own: some phones (and WhatsApp) drop the picture when text is shared with it.
-    try { const d = {files: [f]}; if (navigator.share && (!navigator.canShare || navigator.canShare(d))) { await navigator.share(d); shared = true; } else sh.shareErr = navigator.share ? "this phone can't share photos from the app" : 'sharing not available in this browser'; }
-    catch (e) { if (e && e.name === 'AbortError') { toast('Not sent. Tap Share the photo to try again.'); return; } console.warn(e); sh.shareErr = String((e && (e.name || e.message)) || e).slice(0, 80); }
-    if (!shared) { sh.phase = 'manual'; renderSheet(); return; }
-    if (await markSent(sh.ctx)) { sh.phase = 'sent'; if (S.sheet === sh) renderSheet(); } },
-  async sentManual(){ const sh = S.sheet; if (!sh || sh.type !== 'send') return; if (await markSent(sh.ctx)) { sh.phase = 'sent'; if (S.sheet === sh) renderSheet(); } },
+  uploadNow(){ if (!S.user) return; const sh = S.sheet;
+    if (sh && sh.type === 'send') { const rec = OBX[obKey(sh.ctx.cid, sh.ctx.round, sh.ctx.gid)]; if (rec) { rec.sheet = sh; sh.phase = 'uploading'; renderSheet(); sendOutbox(rec, 12000).then(r => { if (S.sheet !== sh) return; sh.phase = r === 'sent' ? 'sent' : r === 'queued' ? 'queued' : sh.phase; if (r === 'failed') closeSheet(); else renderSheet(); }); return; } }
+    flushOutbox(); toast('Trying to upload now…'); },
   async checkStored(el){ if (!S.isAdmin) return; const ctx = {cid: el.dataset.cid, round: Number(el.dataset.round), gid: el.dataset.gid}; if (!D.comps[ctx.cid] || !D.golfers[ctx.gid]) return;
     const ph = await loadPhoto(photoPath(ctx.cid, ctx.round, ctx.gid));
     if (ph === false) { toast(`Couldn't load ${firstName(gName(ctx.gid))}'s photo. Check your signal and tap Check again.`); return; }
@@ -2973,7 +2999,6 @@ const ACT = {
   upSig(el){ const sh = S.sheet; if (!sh || sh.type !== 'upload') return; sh.sigRes = !!el.dataset.v; renderSheet(); },
   upUndo(){ const sh = S.sheet; if (!sh) return; sh.edits = {}; renderSheet(); },
   zoomPhoto(el){ const im = el.querySelector('img'); if (im) openZoom(im.src); },
-  retryUpload(){ const sh = S.sheet; if (!sh || sh.type !== 'send') return; sh.upErr = false; sh.phase = 'uploading'; renderSheet(); uploadOwn(sh); },
   async testStart(){ if (!S.isAdmin || testComp()) return; const today = iso(new Date()); const id = newId(); const k = cfg();
     const data = {test: true, name: 'Test competition', date: today, status: 'open', format: 'stableford', holes: range(1, 18), tee: k.tee || 'white', fee: 0, allowance: num(k.allowance, 95), best: 1,
       rounds: [{n: 1, from: today, to: addDays(today, 2), opens: be.stamp(new Date(Date.now() - 60000)), closes: be.stamp(parseDate(addDays(today, 3))), format: null, tee: null, holes: null}]};

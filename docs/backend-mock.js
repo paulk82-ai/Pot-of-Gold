@@ -153,7 +153,13 @@ export async function init(cfg){
     watchGroup(name, cb){ if (!grpW.has(name)) grpW.set(name, new Set()); grpW.get(name).add(cb); setTimeout(() => cb(listGroup(name)), 0); return () => grpW.get(name).delete(cb); },
     async set(path, data){ check(path, data); store[path] = JSON.parse(JSON.stringify(data)); persist(); fire(path); },
     async del(path){ check(path, null); delete store[path]; persist(); fire(path); },
-    async batch(ops){ ops.forEach(o => check(o.path, o.del ? null : o.data)); ops.forEach(o => { if (o.del) delete store[o.path]; else store[o.path] = JSON.parse(JSON.stringify(o.data)); }); persist(); ops.forEach(o => fire(o.path)); },
+    // All or nothing. Each write is checked as if the ones before it in the batch were already saved (the real rules do the same
+    // with existsAfter, which is how a card can name a photo saved in the same batch).
+    async batch(ops){
+      const before = {}; ops.forEach(o => { if (!(o.path in before)) before[o.path] = store[o.path]; });
+      try { ops.forEach(o => { check(o.path, o.del ? null : o.data); if (o.del) delete store[o.path]; else store[o.path] = JSON.parse(JSON.stringify(o.data)); }); }
+      catch (e) { Object.keys(before).forEach(k => { if (before[k] === undefined) delete store[k]; else store[k] = before[k]; }); throw e; }
+      persist(); ops.forEach(o => fire(o.path)); },
     newId: () => Math.random().toString(36).slice(2, 12) + Date.now().toString(36).slice(-4),
     async pushToken(){ return 'mock-token-' + (user ? user.uid : 'x'); }, async pushDrop(){},
     stamp: date => date.getTime(),
