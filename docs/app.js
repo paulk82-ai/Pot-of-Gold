@@ -2579,9 +2579,11 @@ function openZoom(src){
 function dataUrlFile(url, name){ const [head, b64] = String(url).split(','); const bin = atob(b64); const u8 = new Uint8Array(bin.length); for (let i = 0; i < bin.length; i++) u8[i] = bin.charCodeAt(i);
   const f = new File([u8], name, {type: (head.match(/data:([^;]+)/) || [])[1] || 'image/jpeg', lastModified: Date.now()}); f._mem = true; return f; }
 // The saved photo of a card, fetched once (the organiser may not have it loaded yet).
+// The saved photo of a card: the photo, null when the server says there isn't one, or false when we couldn't tell
+// (slow signal). A "not there" answer from this phone's saved copy isn't believed: the photo may just not have loaded yet.
 function loadPhoto(p){ if (D.photos[p] && D.photos[p].img) return Promise.resolve(D.photos[p]);
   return new Promise(res => { let done = false, un = null; const fin = v => { if (done) return; done = true; try { un && un(); } catch (_) {} res(v); };
-    try { un = be.watch(p, d => { const v = d ? d.data : null; if (v) D.photos[p] = v; fin(v); }, () => fin(null)); } catch (_) { fin(null); } setTimeout(() => fin(D.photos[p] || null), 8000); }); }
+    try { un = be.watch(p, (d, meta) => { if (!d && meta && meta.fromCache) return; const v = d ? d.data : null; if (v) D.photos[p] = v; fin(v); }, () => fin(false)); } catch (_) { fin(false); } setTimeout(() => fin(D.photos[p] && D.photos[p].img ? D.photos[p] : false), 25000); }); }
 async function confirmUpload(mode){
   const sh = S.sheet; if (!sh || sh.type !== 'upload' || !S.isAdmin || sh.ctx.test) return; const {cid, round, gid} = sh.ctx; const back = sh.phase;
   const f = sh.found && sh.pick != null ? sh.found[sh.pick] : null;
@@ -2950,6 +2952,7 @@ const ACT = {
   async sentManual(){ const sh = S.sheet; if (!sh || sh.type !== 'send') return; if (await markSent(sh.ctx)) { sh.phase = 'sent'; if (S.sheet === sh) renderSheet(); } },
   async checkStored(el){ if (!S.isAdmin) return; const ctx = {cid: el.dataset.cid, round: Number(el.dataset.round), gid: el.dataset.gid}; if (!D.comps[ctx.cid] || !D.golfers[ctx.gid]) return;
     const ph = await loadPhoto(photoPath(ctx.cid, ctx.round, ctx.gid));
+    if (ph === false) { toast(`Couldn't load ${firstName(gName(ctx.gid))}'s photo. Check your signal and tap Check again.`); return; }
     if (!ph || !ph.img) { toast(`${firstName(gName(ctx.gid))} didn't upload a photo in the app. Choose the one they sent you.`); PHOTO_PENDING = Object.assign(ctx, {mode:'upload'}); openSheet({type:'pickSrc', kind:'upload', gid: ctx.gid}); return; }
     let file; try { file = dataUrlFile(ph.img, `card-${ctx.round}-${ctx.gid}.jpg`); } catch (e) { toast("Couldn't open that photo."); return; }
     openSheet({type:'upload', ctx, file, thumbs:[ph.img], phase:'reading', stored:true}); runUpload(); },

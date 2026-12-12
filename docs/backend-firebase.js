@@ -78,7 +78,8 @@ export async function init(cfg){
     signOut: () => A.signOut(auth),
     watch(path, cb, err){
       const r = ref(path);
-      if (r.type === 'document') return F.onSnapshot(r, d => cb(d.exists() ? { id: d.id, path: d.ref.path, data: d.data() } : null), err);
+      // The second argument says whether the answer came from this phone's saved copy (a missing doc may just not be loaded yet).
+      if (r.type === 'document') return F.onSnapshot(r, d => cb(d.exists() ? { id: d.id, path: d.ref.path, data: d.data() } : null, { fromCache: !!(d.metadata && d.metadata.fromCache) }), err);
       return F.onSnapshot(r, s => cb(s.docs.map(docOut)), err);
     },
     // The latest n documents of a collection, newest first (the message board only reads what it shows).
