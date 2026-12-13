@@ -371,7 +371,7 @@ function leaderboard(comp){
     const countedNs = new Set(counted.map(x => x.sc.round));
     const total = counted.reduce((a,x) => a + x.v, 0);
     const last = counted.slice().sort((a,b) => b.sc.round - a.sc.round)[0];
-    return {entry:e, gid:e.golferId, golfer:D.golfers[e.golferId], cards, counted, countedNs, count:counted.length, total, keys: last ? cbKeys(mf, last.sc) : [], parSum: counted.reduce((a,x) => a + x.sc.runPar, 0), started: cards.some(c => c.filled > 0)};
+    return {entry:e, gid:e.golferId, golfer:D.golfers[e.golferId], cards, valid, counted, countedNs, count:counted.length, total, keys: last ? cbKeys(mf, last.sc) : [], parSum: counted.reduce((a,x) => a + x.sc.runPar, 0), started: cards.some(c => c.filled > 0)};
   });
   const ranked = rows.filter(r => r.count > 0);
   const mp = monthPoints(comp); rows.forEach(r => { r.points = mp[r.gid] ? mp[r.gid].pts : 0; r.prize = 0; });
@@ -387,7 +387,20 @@ function leaderboard(comp){
   rest.forEach(r => r.status = final ? 'No counting cards' : r.started ? 'Cards in progress' : 'No cards yet');
   const st = compStats(comp);
   for (let i = 0; i < ranked.length;) { const p = ranked[i].pos; const grp = ranked.filter(r => r.pos === p); const cov = st.prizes.slice(p-1, p-1+grp.length).reduce((a,b) => a+b, 0); grp.forEach(r => r.prize = cov / grp.length); i += grp.length; }
-  return (MEMO[key] = {ranked, rest, all: ranked.concat(rest), stats: st, best, rounds: rs, mode: mm});
+  // Best score of the month: the best single round (any round that counts, not only the golfer's best three), level on the
+  // score by countback, then shared. With one prize per golfer, anyone already in the winner or runner-up money is skipped.
+  let bestRound = null;
+  if (st.hasBest) {
+    const mpz = monthPrize(comp); const placed = new Set(ranked.filter(r => r.prize > 0.004).map(r => r.gid));
+    const cand = []; rows.forEach(r => r.valid.forEach(x => cand.push({gid: r.gid, golfer: r.golfer, round: x.sc.round, v: x.v, keys: cbKeys(mf, x.sc)})));
+    const cmpC = (a, b) => { for (let i = 0; i < Math.min(a.keys.length, b.keys.length); i++) { const d = b.keys[i] - a.keys[i]; if (d) return hi ? d : -d; } return 0; };
+    cand.sort((a, b) => cmpC(a, b) || byName(a.golfer, b.golfer)); const seen = new Set(); const board = cand.filter(x => !seen.has(x.gid) && seen.add(x.gid));
+    const elig = board.filter(x => !(mpz.onePer && placed.has(x.gid)));
+    const top = elig.filter(x => cmpC(elig[0], x) === 0);
+    top.forEach(x => { x.share = st.bestAmt / top.length; });
+    bestRound = {amount: st.bestAmt, winners: top, board: board.slice(0, 5), skipped: mpz.onePer ? board.filter(x => placed.has(x.gid) && (!top.length || cmpC(top[0], x) >= 0)).slice(0, 2) : []};
+  }
+  return (MEMO[key] = {ranked, rest, all: ranked.concat(rest), stats: st, best, rounds: rs, mode: mm, bestRound});
 }
 function rankByLeague(comp){ return !!comp && comp.rankBy !== 'score'; }
 // League points a golfer would get for finishing in place p of a round.
@@ -398,11 +411,17 @@ function monthText(r, comp){
   return String(r.total);
 }
 function monthUnit(comp){ return unitFor(monthMode(comp).format); }
+// A month's prize rules. By default the Admin split applies (winner and runner-up, as percentages of the pot). A month can instead
+// pay winner, runner-up AND the best score of the month (the best single round of the month), set on that month: c.bestPrize =
+// {on, w, r, b, onePer}. onePer: someone already in the prize money for the month can't also take the best-score prize.
+function monthPrize(c){ const b = c && c.bestPrize; const k = cfg();
+  if (b && b.on) return {pcts: [Number(b.w) || 0, Number(b.r) || 0], best: Number(b.b) || 0, onePer: b.onePer !== false, custom: true};
+  return {pcts: k.prize, best: 0, onePer: true, custom: false}; }
 function compStats(c){
-  const es = entriesFor(c.id); const k = cfg();
+  const es = entriesFor(c.id); const k = cfg(); const mpz = monthPrize(c);
   const fee = Number(c.fee != null ? c.fee : k.fee) || 0;
   const paid = es.filter(e => e.paid).length; const pot = paid * fee;
-  return {entries: es.length, paid, pot, fee, prizes: k.prize.map(p => pot * (Number(p)||0) / 100)};
+  return {entries: es.length, paid, pot, fee, prizes: mpz.pcts.map(p => pot * (Number(p)||0) / 100), bestAmt: pot * mpz.best / 100, hasBest: mpz.best > 0, onePer: mpz.onePer};
 }
 function leagueComps(season){ return Object.values(D.comps).filter(c => !c.test && inSeason(c, season)).sort((a,b) => String(a.date||'').localeCompare(String(b.date||''))); }
 function league(season){
@@ -412,6 +431,7 @@ function league(season){
   leagueComps(season).forEach(comp => {
     const fin = comp.status === 'final';
     Object.entries(monthPoints(comp)).forEach(([gid, m]) => { const o = row(gid); o.pts += m.pts; o.played += m.rounds; o.months++; if (!fin) o.provisional += m.pts; });
+    if (fin) { const br = leaderboard(comp).bestRound; if (br) br.winners.forEach(w => { row(w.gid).won += w.share || 0; }); }
     if (fin) leaderboard(comp).ranked.forEach(r => { const o = row(r.gid); o.won += r.prize || 0; if (r.pos === 1) o.wins++; if (r.pos === 2) o.seconds++; if (r.pos <= 4) o.top4++; });
   });
   const list = Object.values(rows).filter(r => D.golfers[r.id]);
@@ -882,7 +902,7 @@ function currentComp(){
   return open.find(has('open')) || open.find(has('upcoming')) || open[open.length - 1] || null;
 }
 function lastFinal(){ return Object.values(D.comps).filter(c => c.status === 'final' && !c.test).sort((a,b) => String(b.date||'').localeCompare(String(a.date||'')))[0] || null; }
-function potLine(c){ const st = compStats(c); return `Pot ${euro(st.pot)} · Winner ${euro(st.prizes[0] || 0)} · Runner-up ${euro(st.prizes[1] || 0)}`; }
+function potLine(c){ const st = compStats(c); return `Pot ${euro(st.pot)} · Winner ${euro(st.prizes[0] || 0)} · Runner-up ${euro(st.prizes[1] || 0)}${st.hasBest ? ` · Best score ${euro(st.bestAmt)}` : ''}`; }
 function roundInfo(c, n){ const rc = rcfg(c, n); return `${(FORMATS[rc.format] || FORMATS.stableford).short} · ${rc.holes.length} holes · ${(TEES[rc.tee] || TEES.white).name} tees`; }
 function viewHome(){
   let h = pushNagHtml() + todoHtml(openComps());
@@ -1098,13 +1118,13 @@ function roundsStrip(c){
 function viewComp(){
   const c = D.comps[S.compId]; if (!c) { S.compId = null; return viewComps(); }
   const lb = leaderboard(c); const st = lb.stats; const k = cfg(); const A = S.isAdmin; const fin = c.status === 'final';
-  const kitty = st.pot - st.prizes.reduce((a,b) => a+b, 0); const rs = compRounds(c);
+  const kitty = st.pot - st.prizes.reduce((a,b) => a+b, 0) - st.bestAmt; const rs = compRounds(c);
   let h = backBtn('All competitions', 'closeComp');
   h += `<span class="eyebrow">${fin ? 'Final results' : rs.length > 1 ? `${rs.length} rounds · best ${compBest(c)} count` : 'Open'}</span>
     <h1 class="comp-name">${esc(c.name)}</h1><div class="chips">${chipsFor(c)}</div>`;
   if (rs.length > 1) h += roundsStrip(c);
   h += `<dl class="figs four money"><div><dt>Entries</dt><dd>${st.entries}</dd></div><div><dt>Paid</dt><dd>${st.paid}</dd></div><div><dt>Fee</dt><dd>${euro(st.fee)}</dd></div><div><dt>Pot</dt><dd>${euro(st.pot)}</dd></div></dl>
-    <div class="prizes">${st.prizes.map((p,i) => `<span class="prize">${i === 0 ? 'Winner' : i === 1 ? 'Runner-up' : ord(i+1)} <b>${euro(p)}</b></span>`).join('')}${kitty > 0.004 ? `<span class="prize kitty">Kitty <b>${euro(kitty)}</b></span>` : ''}</div>`;
+    <div class="prizes">${st.prizes.map((p,i) => `<span class="prize">${i === 0 ? 'Winner' : i === 1 ? 'Runner-up' : ord(i+1)} <b>${euro(p)}</b></span>`).join('')}${st.hasBest ? `<span class="prize">Best score <b>${euro(st.bestAmt)}</b></span>` : ''}${kitty > 0.004 ? `<span class="prize kitty">Kitty <b>${euro(kitty)}</b></span>` : ''}</div>`;
   if (A && st.entries) { const es = entriesFor(c.id); const chk = es.filter(e => payState(e) === 'claimed').length, un = es.filter(e => payState(e) === 'unpaid').length;
     h += `<button class="btn block paysum ${chk ? 'alert' : ''}" data-act="payments" data-id="${esc(c.id)}">Payments${chk ? ` · ${chk} to check` : ''}${un ? ` · ${un} unpaid` : ''}${!chk && !un ? ' · all paid' : ''}</button>`; }
   h += twosSummaryBtn(c);
@@ -1182,13 +1202,26 @@ function moveHtml(m){
   if (!m) return '<span class="mv same" aria-label="same place">–</span>';
   return m > 0 ? `<span class="mv up" aria-label="up ${m}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 1 9 8H1z"/></svg>${m}</span>` : `<span class="mv down" aria-label="down ${-m}"><svg viewBox="0 0 10 10" aria-hidden="true"><path d="M5 9 9 2H1z"/></svg>${-m}</span>`;
 }
+// The best score of the month prize: who's top so far (or who won it), and the next best rounds behind them.
+function bestRoundHtml(c, lb){
+  const br = lb.bestRound; if (!br) return ''; const fin = c.status === 'final'; const u = monthUnit(c); const unit = u ? ' ' + u : '';
+  const w = br.winners; const nm = x => esc(x.golfer ? x.golfer.name : gName(x.gid));
+  const head = w.length ? `${w.map(nm).join(' and ')} · <b>${w[0].v}${unit}</b> in round ${w[0].round}${w.length > 1 ? ' (level on countback)' : ''}` : 'No counting round yet';
+  const rest = br.board.filter(x => !w.some(y => y.gid === x.gid)).slice(0, 3);
+  return `<section class="bestcard ${fin ? 'final' : ''}"><div class="bc-top"><span class="eyebrow">Best score of the month</span><b class="bc-amt">${euro(br.amount)}</b></div>
+    <p class="bc-lead">${fin ? '' : w.length ? 'Leading: ' : ''}${head}</p>
+    ${w.length && w.some(x => x.share) && w.length > 1 ? `<p class="hint" style="margin:0">Prize shared: ${euro(w[0].share)} each.</p>` : ''}
+    ${br.skipped && br.skipped.length ? `<p class="hint" style="margin:4px 0 0">${br.skipped.map(nm).join(' and ')} had the ${br.skipped.length > 1 ? 'next best rounds' : 'next best round'} but ${br.skipped.length > 1 ? 'are' : 'is'} already in the winner or runner-up money (one prize each).</p>` : ''}
+    ${rest.length ? `<ol class="bc-rest">${rest.map(x => `<li><span>${nm(x)}</span><span>${x.v}${unit} <small>R${x.round}</small></span></li>`).join('')}</ol>` : ''}
+    <p class="hint" style="margin:6px 0 0">The best single round in the month. ${fin ? '' : 'Provisional until the month is finalised. '}Level scores are split by countback, then shared.</p></section>`;
+}
 function boardHtml(c, lb){
   const rs = compRounds(c); const sel = S.boardSel;
   let h = rs.length > 1 ? `<div class="bsel"><button data-act="boardSel" data-v="month" aria-pressed="${sel === 'month'}">Month</button>${rs.map(r => `<button data-act="boardSel" data-v="${r.n}" aria-pressed="${String(sel) === String(r.n)}">R${r.n}</button>`).join('')}</div>` : '';
   if (sel !== 'month' && rs.length > 1) return h + roundBoardHtml(c, Number(sel));
   const nun = S.isAdmin && c.status !== 'final' ? cardsToCheck().filter(x => x.c.id === c.id && x.sent).length : 0;
   if (nun) h += `<p class="unchkbar"><span>⚠ ${nun} card${nun === 1 ? '' : 's'} not checked yet. Check ${nun === 1 ? 'it' : 'them'} before the prizes.</span><button class="btn small" data-act="tab" data-v="cards">Check</button></p>`;
-  return h + monthListHtml(c, lb) + (lb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareTable" data-id="${esc(c.id)}">${ICONS.share}Share the table</button>` : '');
+  return h + bestRoundHtml(c, lb) + monthListHtml(c, lb) + (lb.ranked.length ? `<button class="btn block" style="margin-top:12px" data-act="shareTable" data-id="${esc(c.id)}">${ICONS.share}Share the table</button>` : '');
 }
 function monthListHtml(c, lb){
   const rs = compRounds(c); const bl = rs.filter(r => blindRound(c, r.n));
@@ -1207,7 +1240,7 @@ function monthListInner(c, lb){
       ? cbHtml(r.golfer.name, nx.golfer.name, cbSteps(r.keys, nx.keys, (r.counted.slice().sort((a, b) => b.sc.round - a.sc.round)[0] || {sc:{rows:[]}}).sc.rows, 'Last counting card'), monthUnit(c)) : '';
     const tag = r.pos === 1 ? (fin ? 'Winner' : 'Leading') : r.pos === 2 ? 'Runner-up' : '';
     const note = r.count < compBest(c) ? `${r.count} of ${compBest(c)} rounds` : r.onCb ? 'on countback' : r.tied ? 'tied' : '';
-    return `<li class="lb-row ${r.pos === 1 ? 'first' : ''} ${r.gid === S.myGid ? 'me' : ''}"><span class="lb-pos">${r.tied ? 'T' : ''}${r.pos}${moveHtml(mv[r.gid])}</span><button class="lb-name" data-act="openPlayer" data-id="${esc(r.gid)}">${esc(r.golfer.name)}${rs.length > 1 ? `<span class="rcells">${roundCells(c, r)}</span>` : ''}${note ? `<small>${note}</small>` : ''}${tag ? `<span class="tag">${tag}</span>` : ''}</button><span class="lb-score">${esc(monthText(r, c))}<small>${monthUnit(c)}</small></span><span class="lb-pts"><b>${r.points} pt${r.points === 1 ? '' : 's'}</b>${r.prize > 0.004 ? euro(r.prize) : ''}</span></li>${cb}`;
+    return `<li class="lb-row ${r.pos === 1 ? 'first' : ''} ${r.gid === S.myGid ? 'me' : ''}"><span class="lb-pos">${r.tied ? 'T' : ''}${r.pos}${moveHtml(mv[r.gid])}</span><button class="lb-name" data-act="openPlayer" data-id="${esc(r.gid)}">${esc(r.golfer.name)}${rs.length > 1 ? `<span class="rcells">${roundCells(c, r)}</span>` : ''}${note ? `<small>${note}</small>` : ''}${tag ? `<span class="tag">${tag}</span>` : ''}${(lb.bestRound && lb.bestRound.winners.find(w => w.gid === r.gid)) ? `<span class="tag">Best score ${lb.bestRound.winners.find(w => w.gid === r.gid).v}</span>` : ''}</button><span class="lb-score">${esc(monthText(r, c))}<small>${monthUnit(c)}</small></span><span class="lb-pts"><b>${r.points} pt${r.points === 1 ? '' : 's'}</b>${r.prize > 0.004 ? euro(r.prize) : ''}</span></li>${cb}`;
   }).join('');
   const rest = lb.rest.map(r => `<li class="lb-row lb-rest"><span class="lb-pos">–</span><button class="lb-name" data-act="openPlayer" data-id="${esc(r.gid)}">${esc(r.golfer.name)}<small>${esc(r.status)}</small></button><span class="lb-score"></span><span class="lb-pts"><b>${r.points} pt${r.points === 1 ? '' : 's'}</b></span></li>`).join('');
   const mixNote = lb.mode && lb.mode.mixed ? `<p class="hint" style="margin-top:10px">Rounds use different formats, so this table adds up Stableford points from each golfer's best ${compBest(c)} cards.</p>` : '';
@@ -1826,7 +1859,7 @@ function renderSheet(){
   }
   if (h === null) { closeSheet(); return; }
   $('#sheetIn').innerHTML = `<div class="sheet-top"><button class="x" data-act="closeSheet" aria-label="Close">✕</button></div>` + h;
-  w.hidden = false;
+  w.hidden = false; if (S.sheet.type === 'comp') bpSum();
 }
 function sheetStart(){
   const c = D.comps[S.sheet.cid]; if (!c) return null; const n = S.sheet.round; const x = twosItem(c.id, n); const fee = twosFee();
@@ -1885,6 +1918,9 @@ function sheetAccount(){
     ${S.adminRole ? (S.isAdmin ? `<button class="btn block" style="margin-top:8px" data-act="golferView">See the app as a golfer</button>` : `<button class="btn primary block" style="margin-top:8px" data-act="organiserView">Back to organiser view</button>`) : ''}
     <button class="btn block danger" style="margin-top:8px" data-act="signout">Sign out</button>`;
 }
+// Month form: how much of the pot the three prizes take.
+function bpSum(){ const el = $('#bpsum'); if (!el) return; const v = id => parseFloat(($('#' + id) || {}).value) || 0; const w = v('f-bpw'), r = v('f-bpr'), b = v('f-bpb'); const t = w + r + b;
+  el.textContent = t > 100 ? `That adds up to ${t}%, which is more than the pot.` : t === 100 ? 'Adds up to 100% of the pot.' : `Adds up to ${t}%. The other ${100 - t}% is kept back.`; el.style.color = t > 100 ? 'var(--warn)' : ''; }
 function sheetComp(){
   const c = S.sheet.id ? D.comps[S.sheet.id] : null; const k = cfg();
   const rs = c ? compRounds(c) : weekendRounds(defaultFirstFri(), k.rounds);
@@ -1905,6 +1941,11 @@ function sheetComp(){
     <label class="check toggle"><input type="checkbox" id="f-test" name="test" ${c && c.test ? 'checked' : ''}><span><b>Test month.</b> For trying the app out. It never counts towards the league or handicaps. Delete it when you've finished.</span></label>
     <label class="check toggle"><input type="checkbox" id="f-perround" name="perround" ${perRound ? 'checked' : ''}><span>Different format, tees or holes for some rounds. "Default" uses the month's settings below.</span></label>
     <label class="field"><span>Entry fee for the month (€)</span><input type="number" id="f-fee" name="fee" min="0" step="1" value="${esc(c && c.fee != null ? c.fee : k.fee)}"></label>
+    ${(() => { const bp = (c && c.bestPrize) || {}; const on = !!bp.on; const sp = k.prize;
+      return `<label class="check toggle"><input type="checkbox" id="f-bp" name="bpOn" ${on ? 'checked' : ''}><span><b>Prize for the best score of the month.</b> On top of winner and runner-up, the best single round in the month wins a prize.</span></label>
+      <div class="bpbox" id="bpbox" ${on ? '' : 'hidden'}><div class="grid3" style="grid-template-columns:repeat(3,minmax(0,1fr))"><label class="field"><span>Winner %</span><input type="number" id="f-bpw" name="bpW" min="0" max="100" value="${esc(on ? bp.w : 50)}"></label><label class="field"><span>Runner-up %</span><input type="number" id="f-bpr" name="bpR" min="0" max="100" value="${esc(on ? bp.r : 30)}"></label><label class="field"><span>Best score %</span><input type="number" id="f-bpb" name="bpB" min="0" max="100" value="${esc(on ? bp.b : 20)}"></label></div>
+      <p class="hint" id="bpsum" style="margin:0 0 8px"></p>
+      <label class="check toggle"><input type="checkbox" id="f-bp1" name="bpOne" ${!on || bp.onePer !== false ? 'checked' : ''}><span><b>One prize per golfer.</b> If the winner or runner-up also has the best round, the best-score prize goes to the next best round.</span></label></div>`; })()}
     <div class="field"><span>Format${'' /* default */}</span><div class="radios">${Object.entries(FORMATS).map(([key,f]) => radio('format', key, f.name, fmt === key)).join('')}</div></div>
     <div class="field"><span>Holes</span><div class="radios">${radio('holes','winter','Winter (1–13 & 18)', preset === 'winter')}${radio('holes','18','Straight (1–18)', preset === '18')}${radio('holes','custom','Custom holes', preset === 'custom')}</div>
       <div class="holepick" id="holepick" ${preset === 'custom' ? '' : 'hidden'}>${range(1,18).map(h => `<label class="hp"><input type="checkbox" id="f-h-${h}" name="h" value="${h}" ${holes.includes(h) ? 'checked' : ''}><span>${h}</span></label>`).join('')}</div></div>
@@ -2701,7 +2742,8 @@ function startForHtml(){
 function prizeList(){
   const out = [];
   Object.values(D.comps).filter(c => !c.test).forEach(c => {
-    if (c.status === 'final') leaderboard(c).ranked.filter(r => (r.prize || 0) > 0).forEach(r => out.push({c, key: 'm_' + r.gid, gid: r.gid, what: `${c.name} · ${ord(r.pos)}`, amt: r.prize, paid: (c.prizesPaid || {})['m_' + r.gid]}));
+    if (c.status === 'final') { const lb = leaderboard(c); lb.ranked.filter(r => (r.prize || 0) > 0).forEach(r => out.push({c, key: 'm_' + r.gid, gid: r.gid, what: `${c.name} · ${ord(r.pos)}`, amt: r.prize, paid: (c.prizesPaid || {})['m_' + r.gid]}));
+      if (lb.bestRound) lb.bestRound.winners.filter(w => (w.share || 0) > 0).forEach(w => out.push({c, key: 'm_best_' + w.gid, gid: w.gid, what: `${c.name} · best score (${w.v}, round ${w.round})`, amt: w.share, paid: (c.prizesPaid || {})['m_best_' + w.gid]})); }
   });
   if (twosOn()) twosLedger().filter(x => x.state === 'played').forEach(x => x.winners.filter(w => w.won > 0).forEach(w => out.push({c: x.c, key: `t${x.r.n}_${w.gid}`, gid: w.gid, what: `2's · ${x.c.name} round ${x.r.n} · ${twosDesc(w)}`, amt: w.won, paid: (x.c.prizesPaid || {})[`t${x.r.n}_${w.gid}`]})));
   return out.filter(x => D.golfers[x.gid]).sort((a, b) => (!!a.paid - !!b.paid) || String(b.c.date || '').localeCompare(String(a.c.date || '')));
@@ -3195,7 +3237,8 @@ const ACT = {
     lb.ranked.slice(0, 12).forEach(r => lines.push(`${r.tied ? 'T' : ''}${r.pos}. ${r.golfer.name} ${monthText(r, c)}${u ? ' ' + u : ''}${r.count < best ? ` (${r.count} card${r.count === 1 ? '' : 's'})` : ''}`));
     if (lb.ranked.length > 12) lines.push(`…and ${lb.ranked.length - 12} more`);
     if (!lb.ranked.length) lines.push('No signed cards yet.');
-    const st = lb.stats; lines.push('', `Pot ${euro(st.pot)} · winner ${euro(st.prizes[0] || 0)} · runner-up ${euro(st.prizes[1] || 0)}`, appUrl());
+    const st = lb.stats; if (lb.bestRound && lb.bestRound.board.length) { const w = lb.bestRound.winners[0] || lb.bestRound.board[0]; lines.push('', `Best score of the month${fin ? '' : ' so far'}: ${w.golfer.name} · ${w.v}${monthUnit(c) ? ' ' + monthUnit(c) : ''} (round ${w.round})${lb.bestRound.winners.length > 1 ? ' and ' + (lb.bestRound.winners.length - 1) + ' more level' : ''} · ${euro(lb.bestRound.amount)}`); }
+    lines.push('', `Pot ${euro(st.pot)} · winner ${euro(st.prizes[0] || 0)} · runner-up ${euro(st.prizes[1] || 0)}${st.hasBest ? ` · best score ${euro(st.bestAmt)}` : ''}`, appUrl());
     shareText(lines.join('\n')); },
   invite(){ const k = cfg(); shareText(`Join the Pot of Gold, our monthly golf competition: ${euro(k.fee)} a month, ${k.rounds} rounds, your best ${k.best} count. Open ${appUrl()} on your phone, sign in with Google or your email, and tap "Ask to join". Then add it to your home screen.`); },
   joinList(){ S.view = 'golfers'; S.playerId = null; S.golferTab = 'list'; top(); render(); },
@@ -3313,7 +3356,9 @@ const FORMS = {
     const best = Math.min(count, Math.max(1, Number(fd.get('best')) || count));
     const id = S.sheet.id || newId(); const prev = D.comps[id] || {}; const format = fd.get('format') || 'stableford';
     const pointsSystem = fd.get('pointsSystem') === 'field' ? 'field' : 'fixed';
-    const data = Object.assign({}, prev, {test, pointsSystem, rankBy: fd.get('rankBy') === 'score' ? 'score' : 'league', payDeadline: !!fd.get('payDeadline'), name: String(fd.get('name') || '').trim() || (test ? 'Test month' : `${dParts(sorted[0]).month} ${FORMATS[format].short}`), date: sorted[0], rounds, best, format, holes, tee: fd.get('tee') || k.tee, fee: num(fd.get('fee'), k.fee), allowance: num(fd.get('allowance'), k.allowance), status: prev.status || 'open', createdAt: prev.createdAt || Date.now()});
+    const bpOn = !!fd.get('bpOn'); const bpv = {on: true, w: num(fd.get('bpW'), 50), r: num(fd.get('bpR'), 30), b: num(fd.get('bpB'), 20), onePer: !!fd.get('bpOne')};
+    if (bpOn && bpv.w + bpv.r + bpv.b > 100) { toast('The prize percentages add up to more than 100.'); return; }
+    const data = Object.assign({}, prev, {bestPrize: bpOn ? bpv : {on: false}, test, pointsSystem, rankBy: fd.get('rankBy') === 'score' ? 'score' : 'league', payDeadline: !!fd.get('payDeadline'), name: String(fd.get('name') || '').trim() || (test ? 'Test month' : `${dParts(sorted[0]).month} ${FORMATS[format].short}`), date: sorted[0], rounds, best, format, holes, tee: fd.get('tee') || k.tee, fee: num(fd.get('fee'), k.fee), allowance: num(fd.get('allowance'), k.allowance), status: prev.status || 'open', createdAt: prev.createdAt || Date.now()});
     delete data.id;
     const save = async () => { if (await put(`comps/${id}`, data)) { localSet(`comps/${id}`, data); MEMO = {}; closeSheetQuiet(); S.view = 'comps'; S.compId = id; S.card = null; S.compTab = 'entries'; top(); render(); toast(prev.name ? 'Competition updated' : 'Month created'); } };
     const moved = ec ? rescoreText(ec, Object.assign({}, data, {id}), done) : '';
@@ -3629,6 +3674,8 @@ function sampleData(){
   const pm = new Date(now.getFullYear(), now.getMonth() - 1, 1);
   mk('sample-prev', `${MONTHS[pm.getMonth()]} Stableford`, pm.getFullYear(), pm.getMonth(), 'final', 'stableford');
   mk('sample-now', `${MONTHS[now.getMonth()]} Stableford`, now.getFullYear(), now.getMonth(), 'open', 'stableford');
+  // Winner, runner-up and best score of the month (as the January 2027 prizes will be).
+  ['sample-prev', 'sample-now'].forEach(id => { st['comps/' + id].bestPrize = {on: true, w: 50, r: 30, b: 20, onePer: true}; });
   // 2's club: about two thirds of each round's players are in. Last month: round 1 has an ace (which beats a 2), round 2
   // no 2s (rolls over), round 3 two winners (one with two 2s, rounded down), round 4 none, which rolls into this month.
   st['config/settings'].twosOn = true; st['config/settings'].twosFee = 2;
@@ -3699,6 +3746,7 @@ document.addEventListener('change', async ev => {
   if (t.id === 'chat-ann') { S.chatAnn = t.checked; const c = $('#chatComposer'); if (c) c.classList.toggle('ann', t.checked); return; }
   if (t.id === 'f-test' && t.checked) { const r1 = $('#f-r-1'); if (r1) { r1.value = iso(new Date()); r1.dispatchEvent(new Event('change', {bubbles:true})); } const nm = $('#f-name'); if (nm && !nm.value) nm.value = 'Test month'; return; }
   if (/^f-rh-\d+$/.test(t.id)) { const b = document.getElementById('f-rhp-' + t.id.slice(5)); if (b) b.hidden = t.value !== 'custom'; return; }
+  if (t.id === 'f-bp') { const bx = $('#bpbox'); if (bx) bx.hidden = !t.checked; bpSum(); return; }
   if (t.id === 'f-perround') { document.querySelectorAll('#f-rounds .rrow-opts').forEach(x => { x.hidden = !t.checked; }); return; }
   // A round's first day moves: its last day moves with it, keeping the same number of days. Moving round 1 moves the
   // later rounds too, a week apart. Changing a last day sets that round's length.
@@ -3709,7 +3757,7 @@ document.addEventListener('change', async ev => {
     if (n === 1) [...document.querySelectorAll('#f-rounds input[id^="f-r-"]')].forEach(inp => { const i = Number(inp.id.slice(4)); if (i <= 1 || inp.readOnly) return; inp.value = addDays(t.value, 7*(i-1)); const e = $('#f-re-' + i); if (e) e.value = addDays(inp.value, Number(inp.dataset.len || 0)); });
     return; }
 });
-document.addEventListener('input', ev => { if (ev.target.id === 'chat-text') { S.chatDraft = ev.target.value; chatGrow(ev.target); return; } const m = /^sv-(\d+)-\d+$/.exec(ev.target.id || ''); if (m) refreshScanCheck(Number(m[1])); if (ev.target.id === 'f-allow') refreshAllowTable(); });
+document.addEventListener('input', ev => { if (/^f-bp[wrb]$/.test(ev.target.id || '')) { bpSum(); return; } if (ev.target.id === 'chat-text') { S.chatDraft = ev.target.value; chatGrow(ev.target); return; } const m = /^sv-(\d+)-\d+$/.exec(ev.target.id || ''); if (m) refreshScanCheck(Number(m[1])); if (ev.target.id === 'f-allow') refreshAllowTable(); });
 document.addEventListener('toggle', ev => { if (ev.target.id === 'courseDetails') S.courseOpen = ev.target.open; }, true);
 document.addEventListener('keydown', ev => { if (ev.key === 'Escape' && S.sheet) closeSheet();
   // On a computer, Enter sends and Shift+Enter makes a new line. On a phone, Enter is always a new line.
@@ -4118,5 +4166,5 @@ Object.assign(ACT, {
 });
 
 const hv = (location.hash || '').slice(1); if (['home','table','chat','me','comps','golfers','admin'].includes(hv)) S.view = hv; else if (hv === 'league') S.view = 'table';
-window.__rgc = {S, D, get be(){ return be; }, watchList, myStats, curHcp, hcpLedger, hcpRules, scoreCard, leaderboard, roundBoard, roundPoints, league, allocShots, checkVersion, twosLedger, cardCounts, startedRounds, rcfg};
+window.__rgc = {S, D, get be(){ return be; }, resetMemo(){ MEMO = {}; }, watchList, myStats, curHcp, hcpLedger, hcpRules, scoreCard, leaderboard, roundBoard, roundPoints, league, allocShots, checkVersion, twosLedger, cardCounts, startedRounds, rcfg};
 boot();
