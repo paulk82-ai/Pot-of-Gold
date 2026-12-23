@@ -1043,13 +1043,13 @@ function needHtml(c){
   return `<div class="need"><span class="label">What you need</span><b>${esc(n.text)}</b><span class="hint">Others still have rounds to play, so treat it as a target.${n.x !== null && compBest(c) > 1 ? ` Your best ${compBest(c)} count.` : ''}</span></div>`;
 }
 function miniTable(c){
-  const lb = leaderboard(c); const fin = c.status === 'final'; const u = monthUnit(c);
+  const lb = leaderboard(c); const fin = c.status === 'final'; const lg = rankByLeague(c); const u = lg ? 'pts' : monthUnit(c);
   let rows = lb.ranked.slice(0, 5); const mine = lb.ranked.find(r => r.gid === S.myGid); if (mine && !rows.includes(mine)) rows = rows.concat(mine);
   let h = `<div class="sec-head"><h2>${fin ? `${esc(c.name)} · final` : 'Table so far'}</h2><button class="btn small" data-act="openTable" data-id="${esc(c.id)}">Full table</button></div>`;
   const bl = compRounds(c).filter(r => blindRound(c, r.n));
   if (bl.length) h += `<p class="blindline">Round ${bl.map(r => r.n).join(', ')} scores are hidden until your card is in.</p>`;
   if (!rows.length) return h + `<div class="panel"><p class="hint">${bl.length ? 'Nothing to show yet. Hand in your card and the scores show straight away.' : 'The table fills in as signed cards come in.'}</p></div><p class="potline">${esc(potLine(c))}</p>`;
-  h += `<ul class="list">${rows.map(r => `<li><button class="mini-row ${r.pos === 1 ? 'first' : ''} ${r.gid === S.myGid ? 'me' : ''}" data-act="openTable" data-id="${esc(c.id)}"><span class="lb-pos">${r.tied ? 'T' : ''}${r.pos}</span><span class="mini-name">${esc(r.golfer.name)}${r.gid === S.myGid ? ' <small>(you)</small>' : ''}</span><span class="mini-score">${esc(monthText(r, c))}${u ? `<small>${u}</small>` : ''}</span></button></li>`).join('')}</ul>`;
+  h += `<ul class="list">${rows.map(r => `<li><button class="mini-row ${r.pos === 1 ? 'first' : ''} ${r.gid === S.myGid ? 'me' : ''}" data-act="openTable" data-id="${esc(c.id)}"><span class="lb-pos">${r.tied ? 'T' : ''}${r.pos}</span><span class="mini-name">${esc(r.golfer.name)}${r.gid === S.myGid ? ' <small>(you)</small>' : ''}</span><span class="mini-score">${lg ? r.points : esc(monthText(r, c))}${u ? `<small>${u}</small>` : ''}</span></button></li>`).join('')}</ul>`;
   return h + `<p class="potline">${esc(potLine(c))}</p>`;
 }
 function lastMonthHtml(c){
@@ -3232,12 +3232,12 @@ const ACT = {
       lines.push(`🎯 2's club this round: ${euro(tw.pot)} in the pot${tw.carryIn > 0.004 ? ` (${euro(tw.carryIn)} rolled over)` : ''}. ${euro(twosFee())} to join, paid before you tee off: tap Join & pay on Home, or say yes when you tap Start my round.`);
       if (twUnpaid.length) lines.push(`Joined the 2's but not paid: ${names(twUnpaid)}. Pay before you tee off, or you're not in.`); }
     lines.push('', appUrl()); shareText(lines.join('\n')); },
-  shareTable(el){ const c = D.comps[el.dataset.id || S.compId]; if (!c) return; const lb = leaderboard(c); const fin = c.status === 'final'; const u = monthUnit(c); const best = compBest(c);
-    const lines = [`Pot of Gold · ${c.name}`, fin ? 'Final results' : `Table so far · best ${best} of ${compRounds(c).length} rounds count`, ''];
-    lb.ranked.slice(0, 12).forEach(r => lines.push(`${r.tied ? 'T' : ''}${r.pos}. ${r.golfer.name} ${monthText(r, c)}${u ? ' ' + u : ''}${r.count < best ? ` (${r.count} card${r.count === 1 ? '' : 's'})` : ''}`));
+  shareTable(el){ const c = D.comps[el.dataset.id || S.compId]; if (!c) return; const lb = leaderboard(c); const fin = c.status === 'final'; const lg = rankByLeague(c); const u = lg ? 'pts' : monthUnit(c); const best = compBest(c);
+    const lines = [`Pot of Gold · ${c.name}`, fin ? 'Final results' : `Table so far · ${lg ? 'weekly points, ' : ''}best ${best} of ${compRounds(c).length} rounds count`, ''];
+    lb.ranked.slice(0, 12).forEach(r => lines.push(`${r.tied ? 'T' : ''}${r.pos}. ${r.golfer.name} ${lg ? r.points : monthText(r, c)}${u ? ' ' + u : ''}${r.count < best ? ` (${r.count} card${r.count === 1 ? '' : 's'})` : ''}`));
     if (lb.ranked.length > 12) lines.push(`…and ${lb.ranked.length - 12} more`);
     if (!lb.ranked.length) lines.push('No signed cards yet.');
-    const st = lb.stats; if (lb.bestRound && lb.bestRound.board.length) { const w = lb.bestRound.winners[0] || lb.bestRound.board[0]; lines.push('', `Best score of the month${fin ? '' : ' so far'}: ${w.golfer.name} · ${w.v}${monthUnit(c) ? ' ' + monthUnit(c) : ''} (round ${w.round})${lb.bestRound.winners.length > 1 ? ' and ' + (lb.bestRound.winners.length - 1) + ' more level' : ''} · ${euro(lb.bestRound.amount)}`); }
+    const st = lb.stats; if (lb.bestRound && lb.bestRound.board.length) { const w = lb.bestRound.winners[0] || lb.bestRound.board[0]; lines.push('', `Best score of the month${fin ? '' : ' so far'}: ${w.golfer.name} · ${w.v}${monthUnit(c) ? ' ' + (lg && monthUnit(c) === 'pts' ? 'score pts' : monthUnit(c)) : ''} (round ${w.round})${lb.bestRound.winners.length > 1 ? ' and ' + (lb.bestRound.winners.length - 1) + ' more level' : ''} · ${euro(lb.bestRound.amount)}`); }
     lines.push('', `Pot ${euro(st.pot)} · winner ${euro(st.prizes[0] || 0)} · runner-up ${euro(st.prizes[1] || 0)}${st.hasBest ? ` · best score ${euro(st.bestAmt)}` : ''}`, appUrl());
     shareText(lines.join('\n')); },
   invite(){ const k = cfg(); shareText(`Join the Pot of Gold, our monthly golf competition: ${euro(k.fee)} a month, ${k.rounds} rounds, your best ${k.best} count. Open ${appUrl()} on your phone, sign in with Google or your email, and tap "Ask to join". Then add it to your home screen.`); },
