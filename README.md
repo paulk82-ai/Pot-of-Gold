@@ -227,7 +227,7 @@ Off until you switch it on in **More → 2's club**.
 
 ## Prepaid credit
 
-For golfers who pay you in advance. In **More → Revolut and credit** (Prepaid credit), choose the golfer, whether it's for the **2's club** or the **Monthly entry**, and the amount they paid, then tap **Add credit**. Use a minus amount to take credit off (for example after a refund).
+For golfers who pay you in advance. In **More → Revolut and credit** (Prepaid credit), choose the golfer, whether it's for the **2's club** or the **Monthly entry**, and the amount they paid, leave the next box on **Add credit**, then tap **Save**. To take credit off (for example after a refund), choose **Take credit off** and type the amount with no minus sign, because many phone keypads don't have one. The same **Add or take off** box is on each golfer's credit sheet, and when you change a payment.
 
 To fix a mistake, tap **Edit** next to the golfer. You'll see every payment recorded for them. **Change** corrects the amount, or switches it between 2's and monthly. **Remove** takes it off. You can also add or take off credit there. What's left updates straight away; rounds and months the credit already paid for stay paid.
 

@@ -1678,14 +1678,17 @@ function notifySettingsHtml(){
     <div class="btnrow" style="margin-top:0"><button class="btn" data-act="notifyTest">Send test</button><button class="btn danger" data-act="notifyOff">Turn off</button></div>
     <p class="hint" style="margin:0">Keep the channel name to yourself: anyone who has it can see the notifications. Your own actions don't send notifications.</p></div></section>`;
 }
+// Add or take off credit. A picker, because the numeric keypad on many phones has no minus key.
+function creditDirSel(neg){ return `<select name="dir"><option value="add"${neg ? '' : ' selected'}>Add credit</option><option value="off"${neg ? ' selected' : ''}>Take credit off</option></select>`; }
+function creditAmount(fd){ const raw = Number(fd.get('amount')); return fd.get('dir') === 'off' ? -Math.abs(raw) : raw; }
 function creditAdminHtml(){
   const gs = Object.values(D.golfers).sort(byName); const withCredit = gs.filter(g => (g.credits || []).length);
   return `<section class="setup"><div class="sec-head"><h2>Prepaid credit</h2></div><div class="panel">
     <p class="hint" style="margin-top:0">Record money a golfer has paid you in advance. <b>2's credit</b> puts them in the 2's automatically, paid, each round they start (${euro(twosFee())} a round). <b>Monthly credit</b> enters them in each new month and marks it paid (${euro(cfg().fee)} a month).</p>
     <form data-form="credit"><div class="grid2"><label class="field"><span>Golfer</span><select name="gid" required><option value="">Choose…</option>${gs.map(g => `<option value="${esc(g.id)}">${esc(g.name)}</option>`).join('')}</select></label>
       <label class="field"><span>For</span><select name="type"><option value="twos">2's club</option><option value="comp">Monthly entry</option></select></label></div>
-      <label class="field"><span>Amount paid (€)</span><input name="amount" type="number" step="1" inputmode="numeric" placeholder="e.g. 8"></label>
-      <button class="btn primary block" type="submit">Add credit</button><p class="hint">Use a minus amount to take credit off, for example after a refund.</p></form>
+      <div class="grid2"><label class="field"><span>Amount (€)</span><input name="amount" type="number" step="1" inputmode="numeric" placeholder="e.g. 8"></label><label class="field"><span>Add or take off</span>${creditDirSel(false)}</label></div>
+      <button class="btn primary block" type="submit">Save</button><p class="hint">To take credit off, for example after a refund, choose Take credit off and type the amount without a minus.</p></form>
     ${withCredit.length ? `<ul class="plain credit-list">${withCredit.map(g => `<li><span><b>${esc(g.name)}</b><small>${esc(creditText(g.id) || 'No credit left')}</small></span><button class="btn small" data-act="creditLog" data-id="${esc(g.id)}">Edit</button></li>`).join('')}</ul>` : ''}</div></section>`;
 }
 // A golfer's prepaid credit: every payment recorded, newest first. The organiser can change or remove any of them
@@ -1697,10 +1700,10 @@ function sheetCredit(){
   const usedT = creditIn(g.id, 'twos') - twosCredit(g.id), usedM = creditIn(g.id, 'comp') - compCredit(g.id);
   let h = `<h3>${esc(g.name)}'s credit</h3><p class="sub">${esc(creditText(g.id) || 'No credit')}</p>`;
   if (usedT > 0.004 || usedM > 0.004) h += `<p class="hint" style="margin-top:0">Used so far: ${[usedT > 0.004 ? `${euro(usedT)} on 2's rounds` : '', usedM > 0.004 ? `${euro(usedM)} on monthly entries` : ''].filter(Boolean).join(', ')}. Changing a payment below changes what's left; rounds and months already paid stay paid.</p>`;
-  h += `<form data-form="creditEdit" class="credit-add"><input type="hidden" name="i" value="new"><div class="grid2"><label class="field"><span>For</span>${typeSel('twos')}</label><label class="field"><span>Amount (€)</span><input name="amount" type="number" step="1" inputmode="numeric" placeholder="e.g. 8"></label></div><button class="btn primary block" type="submit">Add credit</button><p class="hint" style="margin:6px 0 0">A minus amount takes credit off.</p></form>`;
+  h += `<form data-form="creditEdit" class="credit-add"><input type="hidden" name="i" value="new"><div class="grid2"><label class="field"><span>For</span>${typeSel('twos')}</label><label class="field"><span>Amount (€)</span><input name="amount" type="number" step="1" inputmode="numeric" placeholder="e.g. 8"></label></div><label class="field"><span>Add or take off</span>${creditDirSel(false)}</label><button class="btn primary block" type="submit">Save</button><p class="hint" style="margin:6px 0 0">Choose Take credit off to remove some, for example after a refund.</p></form>`;
   if (!list.length) return h + `<p class="hint">No payments recorded yet.</p>`;
   h += `<span class="label" style="margin-top:14px">Payments recorded</span><ul class="plain credit-log">${list.map(x => ed === x.i
-    ? `<li class="editing"><form data-form="creditEdit"><input type="hidden" name="i" value="${x.i}"><div class="grid2"><label class="field"><span>For</span>${typeSel(x.type)}</label><label class="field"><span>Amount (€)</span><input name="amount" type="number" step="1" inputmode="numeric" value="${esc(Number(x.amount))}"></label></div><div class="grid2"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-act="creditEditCancel">Cancel</button></div></form></li>`
+    ? `<li class="editing"><form data-form="creditEdit"><input type="hidden" name="i" value="${x.i}"><div class="grid2"><label class="field"><span>For</span>${typeSel(x.type)}</label><label class="field"><span>Amount (€)</span><input name="amount" type="number" step="1" inputmode="numeric" value="${esc(Math.abs(Number(x.amount)))}"></label></div><label class="field"><span>Add or take off</span>${creditDirSel(Number(x.amount) < 0)}</label><div class="grid2"><button class="btn primary" type="submit">Save</button><button class="btn" type="button" data-act="creditEditCancel">Cancel</button></div></form></li>`
     : `<li><span><b>${x.type === 'twos' ? "2's club" : 'Monthly entry'} · ${Number(x.amount) < 0 ? '−' : '+'}${euro(Math.abs(Number(x.amount)))}</b><small>${esc(shortDay(x.at))}${x.edited ? ' · changed ' + esc(shortDay(x.edited)) : ''}</small></span><span class="credit-btns"><button class="btn small" data-act="creditEditOpen" data-i="${x.i}">Change</button><button class="btn small" data-act="creditDel" data-i="${x.i}">Remove</button></span></li>`).join('')}</ul>`;
   return h;
 }
@@ -3314,13 +3317,13 @@ const ACT = {
   async removeAdmin(el){ const e = el.dataset.email; const list = ((D.admins && D.admins.emails) || []).filter(x => x !== e); if (!list.length) return; if (await put('config/admins', Object.assign({}, D.admins, {emails:list}))) toast('Organiser removed'); }
 };
 const FORMS = {
-  async credit(f){ if (!S.isAdmin) return; const fd = new FormData(f); const gid = String(fd.get('gid') || ''); const type = fd.get('type') === 'comp' ? 'comp' : 'twos'; const amount = Number(fd.get('amount'));
+  async credit(f){ if (!S.isAdmin) return; const fd = new FormData(f); const gid = String(fd.get('gid') || ''); const type = fd.get('type') === 'comp' ? 'comp' : 'twos'; const amount = creditAmount(fd);
     const g = D.golfers[gid]; if (!g) { toast('Choose a golfer'); return; } if (!isFinite(amount) || !amount || Math.abs(amount) > 500) { toast('Enter the amount they paid'); return; }
     const data = Object.assign({}, g, {credits: (g.credits || []).concat([{type, amount, at: Date.now()}])}); delete data.id;
     if (await put(`golfers/${gid}`, data)) { localSet(`golfers/${gid}`, data); render(); toast(`${firstName(g.name)}: ${type === 'twos' ? "2's" : 'monthly'} credit now ${euro(type === 'twos' ? twosCredit(gid) : compCredit(gid))}`); if (type === 'comp') syncCredit(); } },
   async creditEdit(f){ const sh = S.sheet; if (!sh || sh.type !== 'credit' || !S.isAdmin) return; const g = D.golfers[sh.id]; if (!g) return;
-    const fd = new FormData(f); const i = fd.get('i'); const type = fd.get('type') === 'comp' ? 'comp' : 'twos'; const amount = Number(fd.get('amount'));
-    if (!isFinite(amount) || !amount || Math.abs(amount) > 500) { toast('Enter an amount, e.g. 8 (or −2 to take some off)'); return; }
+    const fd = new FormData(f); const i = fd.get('i'); const type = fd.get('type') === 'comp' ? 'comp' : 'twos'; const amount = creditAmount(fd);
+    if (!isFinite(amount) || !amount || Math.abs(amount) > 500) { toast('Enter an amount, e.g. 8'); return; }
     const list = (g.credits || []).slice();
     if (i === 'new') list.push({type, amount, at: Date.now()});
     else { const k = Number(i); if (!list[k]) return; list[k] = Object.assign({}, list[k], {type, amount, edited: Date.now()}); }
